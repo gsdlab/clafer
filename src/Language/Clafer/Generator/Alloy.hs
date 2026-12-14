@@ -33,6 +33,7 @@ import Language.Clafer.Common
 import Language.Clafer.ClaferArgs
 import Language.Clafer.Front.AbsClafer
 import Language.Clafer.Front.LexClafer
+import Language.Clafer.Generator.AlloyLet (lowerStaticLets)
 import Language.Clafer.Generator.AlloyLtl (bindSelf, selfIdent)
 import Language.Clafer.Generator.Concat
 import Language.Clafer.Intermediate.Intclafer hiding (exp)
@@ -54,9 +55,10 @@ genModule    claferargs'   (imodule, genv)    scopes              otherTokens' =
   genScopes    []                = ""
   genScopes    scopes'           = " but " ++ intercalate ", " (map (\ (uid', scope)  -> show scope ++ " " ++ uid') scopes')
 
+  imodule' = lowerStaticLets (uidClaferMap genv) imodule
   forScopes' = "for 1" ++ genScopes scopes
   genEnv = GenEnv claferargs' (uidClaferMap genv) forScopes'
-  output = header genEnv otherTokens' +++ (cconcat $ map (genDeclaration genEnv) (_mDecls imodule))
+  output = header genEnv otherTokens' +++ (cconcat $ map (genDeclaration genEnv) (_mDecls imodule'))
 
 header :: GenEnv -> [Token]     -> Concat
 header    genEnv    otherTokens' = CString $ unlines
@@ -456,6 +458,8 @@ genPExp'    genEnv    resPath     (PExp iType' pid' pos exp') = case exp' of
       getTClaferUID (Just TMap{_so = TClafer{_hi = [u]}}) = u
       getTClaferUID (Just TMap{_so = TClafer{_hi = (u:_)}}) = u
       getTClaferUID t = error $ "[bug] Alloy.genPExp'.getTClaferUID: unknown type: " ++ show t
+  IClaferId _ sid _ (LocalBind _) -> CString sid
+  IClaferId _ sid _ (CapturedBind _) -> CString sid
   IClaferId _ sid istop _ -> CString $
       if head sid == '~'
         then sid
@@ -479,6 +483,7 @@ genPExp'    genEnv    resPath     (PExp iType' pid' pos exp') = case exp' of
   IDecimal _ -> error "no decimal numbers allowed"
   IReal _ -> error "no real numbers allowed"
   IStr _ -> error "no strings allowed"
+  ILet{} -> error "[bug] Alloy.genPExp': unlowered ILet"
 
 
 
@@ -559,7 +564,7 @@ adjustPExp uidIClaferMap' resPath (PExp t pid' pos x) = PExp t pid' pos $ adjust
 
 adjustIExp :: UIDIClaferMap -> [String] -> IExp -> IExp
 adjustIExp uidIClaferMap' resPath x = case x of
-  IDeclPExp q d pexp -> IDeclPExp q d $ adjustPExp uidIClaferMap' resPath pexp
+  IDeclPExp q d pexp -> IDeclPExp q (map (\decl -> decl{_body = adjustPExp uidIClaferMap' resPath (_body decl)}) d) $ adjustPExp uidIClaferMap' resPath pexp
   IFunExp op' exps' -> adjNav $ IFunExp op' $ map adjExps exps'
     where
     (adjNav, adjExps) = if op' == iJoin then (aNav, id)
@@ -574,7 +579,7 @@ adjustNav uidIClaferMap' resPath x@(IFunExp op' (pexp0:pexp:_))
   | op' == iJoin = (IFunExp iJoin
                    [pexp0{_exp = iexp0},
                     pexp{_exp = iexp}], path')
-  | otherwise   = (x, resPath)
+  | otherwise   = (adjustIExp uidIClaferMap' resPath x, resPath)
   where
   (iexp0, path) = adjustNav uidIClaferMap' resPath (_exp pexp0)
   (iexp, path') = adjustNav uidIClaferMap' (typePath path) (_exp pexp)
@@ -585,7 +590,7 @@ adjustNav uidIClaferMap' resPath x@(IFunExp op' (pexp0:pexp:_))
 adjustNav uidIClaferMap' resPath x@(IClaferId _ id' _ _)
   | id' == parentIdent = (x{_sident = parentRel uidIClaferMap' $ head resPath}, tail resPath)
   | otherwise    = (x, resPath)
-adjustNav _ _ _ = error "Function adjustNav Expect a IFunExp or IClaferID as one of it's argument but it was given a differnt IExp" --This should never happen
+adjustNav uidIClaferMap' resPath x = (adjustIExp uidIClaferMap' resPath x, resPath)
 
 -- | The UID of a clafer followed by the UIDs of its ancestors, without the root.
 claferPath :: UIDIClaferMap -> UID -> [UID]

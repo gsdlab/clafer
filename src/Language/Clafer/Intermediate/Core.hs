@@ -48,6 +48,7 @@
 module Language.Clafer.Intermediate.Core
   ( Semantics (..)
   , lowerToCore
+  , lowerToCoreGuarded
   , forgetOrigins
   , enumLiterals
   , lowerPExp
@@ -60,12 +61,21 @@ import Data.Data.Lens (biplate, uniplate)
 import Language.Clafer.Common
 import Language.Clafer.Front.AbsClafer (Span)
 import Language.Clafer.Intermediate.Finality (lowerFinality, lowerInitial)
-import Language.Clafer.Intermediate.Initializers (Semantics (..), lowerInitializers)
+import Language.Clafer.Intermediate.Initializers (Semantics (..), lowerInitializersWithGuards)
 import Language.Clafer.Intermediate.Intclafer
 
 -- | The core of the module, for a backend that reads it with the given semantics.
 lowerToCore :: Semantics -> IModule -> IModule
-lowerToCore sem = lowerAnchors . lowerInitial . lowerFinality . lowerEnums . over biplate lowerPExp . markRich . lowerInitializers sem
+lowerToCore = lowerToCoreWithGuards False
+
+-- | Like 'lowerToCore', marking declaration and anchor guards with 'iGuard' / 'iNegGuard'
+--   for backends that enforce strict @let@ right-hand side definedness.
+lowerToCoreGuarded :: Semantics -> IModule -> IModule
+lowerToCoreGuarded = lowerToCoreWithGuards True
+
+lowerToCoreWithGuards :: Bool -> Semantics -> IModule -> IModule
+lowerToCoreWithGuards guarded sem =
+  lowerAnchors guarded . lowerInitial . lowerFinality . lowerEnums . over biplate lowerPExp . markRich . lowerInitializersWithGuards guarded sem
 
 -- | The rich constructs of the module, which the core does not have, each with its position, in
 --   the order of the source: what 'lowerToCore' lowers. These are chocosolver's rich node types
@@ -236,12 +246,12 @@ mk p op' args = PExp (Just TBoolean) (_pid p) (_inPos p) (IFunExp op' args)
 
 -- | The module with the anchors @initially@ and @finally@ as guards on the birth and the death
 --   of the context instance of their constraints, @this@, or the root at the top level.
-lowerAnchors :: IModule -> IModule
-lowerAnchors imodule = imodule{_mDecls = map (lowerElement rootIdent) $ _mDecls imodule}
+lowerAnchors :: Bool -> IModule -> IModule
+lowerAnchors guarded imodule = imodule{_mDecls = map (lowerElement rootIdent) $ _mDecls imodule}
   where
   lowerElement _ (IEClafer c) = IEClafer c{_elements = map (lowerElement $ _uid c) $ _elements c}
-  lowerElement ctx (IEConstraint' h p o) = IEConstraint' h (signedAnchors ctx True p) o
-  lowerElement ctx (IEGoal m p) = IEGoal m (signedAnchors ctx True p)
+  lowerElement ctx (IEConstraint' h p o) = IEConstraint' h (signedAnchors guarded ctx True p) o
+  lowerElement ctx (IEGoal m p) = IEGoal m (signedAnchors guarded ctx True p)
   lowerElement _ e = e
 
 -- | The anchors of a formula in a position of the given sign (positive: 'True'), as the source
@@ -253,27 +263,32 @@ lowerAnchors imodule = imodule{_mDecls = map (lowerElement rootIdent) $ _mDecls 
 --   with @=>@, @&&@ and @||@ when they have an anchor. The bodies of @one@ and @lone@ count their
 --   witnesses classically, and an @if then else@ that is a value, not a formula, is a term: their
 --   anchors are positive guards, under classical negation.
-signedAnchors :: UID -> Bool -> PExp -> PExp
-signedAnchors ctx = go
+signedAnchors :: Bool -> UID -> Bool -> PExp -> PExp
+signedAnchors guarded ctx = go
   where
+  posGuardOp = if guarded then iGuard else iImpl
+  negGuardOp = if guarded then iNegGuard else iAnd
   go s q@PExp{_exp = IFunExp op' [a]}
-    | op' == iInitially = guarded s q (birth ctx q) (go s a)
-    | op' == iFinally   = guarded s q (death ctx q) (go s a)
+    | op' == iInitially = guardedAnchor s q (birth ctx q) (go s a)
+    | op' == iFinally   = guardedAnchor s q (death ctx q) (go s a)
     | op' == iNot       = q{_exp = IFunExp op' [go (not s) a]}
   go s q@PExp{_exp = IFunExp op' [a, b]}
     | op' == iImpl = q{_exp = IFunExp op' [go (not s) a, go s b]}
+    | op' == iGuard = q{_exp = IFunExp op' [go (not s) a, go s b]}
     | op' == iIff, anchored q = go s $ mk q iAnd [mk q iImpl [a, b], mk q iImpl [b, a]]
     | op' == iXor, anchored q = go s $ mk q iOr [mk q iAnd [a, negation q b], mk q iAnd [negation q a, b]]
   go s q@PExp{_exp = IFunExp op' [c, a, b]}
-    | op' == iIfThenElse, _iType q /= Just TBoolean = transform (classical ctx) q
+    | op' == iIfThenElse, _iType q /= Just TBoolean = transform (classical guarded ctx) q
     | op' == iIfThenElse, anchored q = go s $ mk q iAnd [mk q iImpl [c, a], mk q iImpl [negation q c, b]]
   go s q@PExp{_exp = IDeclPExp quantifier ds bd}
     | quantifier == INo = q{_exp = IDeclPExp quantifier ds (go (not s) bd)}
-    | quantifier `elem` [IOne, ILone] = q{_exp = IDeclPExp quantifier ds (transform (classical ctx) bd)}
+    | quantifier `elem` [IOne, ILone] = q{_exp = IDeclPExp quantifier ds (transform (classical guarded ctx) bd)}
+  go s q@PExp{_exp = ILet n val body'} =
+    q{_exp = ILet n (transform (classical guarded ctx) val) (go s body')}
   go s q = over plate (go s) q
   anchored q = not $ null [ () | PExp{_exp = IFunExp op' _} <- universe q, op' `elem` [iInitially, iFinally] ]
-  guarded True q g a = mk q iImpl [g, a]
-  guarded False q g a = mk q iAnd [g, a]
+  guardedAnchor True q g a = mk q posGuardOp [g, a]
+  guardedAnchor False q g a = mk q negGuardOp [g, a]
 
 -- | The negation of a formula, at the place of @q@: @!(some x)@ is @no x@, as the desugarer writes
 --   it, so that the core compiles to itself.
@@ -283,11 +298,12 @@ negation q a = mk q iNot [a]
 
 -- | An anchor as a positive guard, under classical negation: in the body of @one@ and @lone@,
 --   and in a term.
-classical :: UID -> PExp -> PExp
-classical ctx q@PExp{_exp = IFunExp op' [a]}
-  | op' == iInitially = mk q iImpl [birth ctx q, a]
-  | op' == iFinally   = mk q iImpl [death ctx q, a]
-classical _ q = q
+classical :: Bool -> UID -> PExp -> PExp
+classical guarded ctx q@PExp{_exp = IFunExp op' [a]}
+  | op' == iInitially = mk q guardOp [birth ctx q, a]
+  | op' == iFinally   = mk q guardOp [death ctx q, a]
+  where guardOp = if guarded then iGuard else iImpl
+classical _ _ q = q
 
 -- | The birth of the context instance: it exists now, and not in the previous state of its
 --   lifetime; the root, which exists in every state, is born at time zero.

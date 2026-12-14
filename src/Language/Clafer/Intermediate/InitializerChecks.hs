@@ -50,7 +50,7 @@ module Language.Clafer.Intermediate.InitializerChecks
 import Control.Lens.Plated (universeOn, universeOnOf)
 import Data.Data.Lens (biplate, uniplate)
 import Data.List (isPrefixOf, nub)
-import Data.Maybe (mapMaybe)
+import Data.Maybe (fromMaybe, mapMaybe)
 import Language.Clafer.Common
 import Language.Clafer.Front.AbsClafer
 import Language.Clafer.Front.PrintClafer (Print, printTree)
@@ -75,9 +75,9 @@ import Language.ClaferT (CErr (..))
 --   The constraints of the model are not used: @pool.dref@ of @pool ->> integer *@ is not
 --   admitted, also with @[ #pool <= 1 ]@.
 atMostOne :: UIDIClaferMap -> PExp -> Bool
-atMostOne uidIClaferMap' = go
+atMostOne uidIClaferMap' = go []
   where
-  go PExp{_exp} = case _exp of
+  go env PExp{_exp} = case _exp of
     IInt _ -> True
     IDecimal _ -> True
     IReal _ -> True
@@ -85,18 +85,20 @@ atMostOne uidIClaferMap' = go
     IStr _ -> True
     IClaferId{_sident, _binding}
       | _sident `elem` [thisIdent, parentIdent] -> True
+      | CapturedBind n <- _binding -> fromMaybe False $ lookup n env
       | GlobalBind u <- _binding -> maybe False (\c -> isTopLevel c && single c) $ findIClafer uidIClaferMap' u
+    ILet n val body' -> go ((n, go env val) : env) body'
     IFunExp fun [a]
       | fun `elem` [iCSet, iSumSet, iProdSet, iMaximum, iMinimum] -> True
-      | fun == iMin -> go a
+      | fun == iMin -> go env a
     IFunExp fun [a, b]
-      | fun == iJoin -> go a && step b
-      | fun == iUnion -> go a && go b && sameValue a b
-      | fun == iIntersection -> go a || go b
-      | fun == iDifference -> go a
-      | fun `elem` arithBinOps -> go a && go b
+      | fun == iJoin -> go env a && step b
+      | fun == iUnion -> go env a && go env b && sameValue a b
+      | fun == iIntersection -> go env a || go env b
+      | fun == iDifference -> go env a
+      | fun `elem` arithBinOps -> go env a && go env b
     IFunExp fun [_, a, b]
-      | fun == iIfThenElse -> go a && go b
+      | fun == iIfThenElse -> go env a && go env b
     _ -> False
   -- a navigation step from at most one instance
   step PExp{_exp = IClaferId{_sident, _binding}}

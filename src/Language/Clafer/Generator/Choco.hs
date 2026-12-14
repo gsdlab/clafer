@@ -23,8 +23,11 @@
 -- | Generates JS representation of IR for the <https://github.com/gsdlab/chocosolver Chocosolver>.
 module Language.Clafer.Generator.Choco (genCModule) where
 
+import Data.Char (chr, isHexDigit, ord)
 import Data.List
 import qualified Data.Map as Map
+import qualified Data.Set as Set
+import Numeric (showHex)
 import Language.Clafer.Common
 import Language.Clafer.Front.LexClafer
 import Language.Clafer.Generator.ChocoModel
@@ -118,14 +121,14 @@ jsClafer _ = ""
 jsLinks :: String -> CElement -> Result
 jsLinks _ (CEClafer CClafer{ccUid, ccLinked, ccRefConstraints, ccElements})
     | ccLinked =
-        concatMap (\c -> jsVar ccUid ++ ".addConstraint(" ++ jsExp c ++ ");\n") ccRefConstraints
+        concatMap (\c -> jsVar ccUid ++ ".addConstraint(" ++ jsExp (lowerChocoConstraint c) ++ ");\n") ccRefConstraints
         ++ (jsLinks ccUid =<< ccElements)
     | otherwise = jsLinks ccUid =<< ccElements
-jsLinks "root" (CEConstraint _ e) = "Constraint(" ++ jsExp e ++ ");\n"
-jsLinks pUID (CEConstraint _ e) = jsVar pUID ++ ".addConstraint(" ++ jsExp e ++ ");\n"
-jsLinks _ (CEAssert _ e) = "assert(" ++ jsExp e ++ ");\n"
-jsLinks _ (CEObjective True e) = "max(" ++ jsExp e ++ ");\n"
-jsLinks _ (CEObjective False e) = "min(" ++ jsExp e ++ ");\n"
+jsLinks "root" (CEConstraint _ e) = "Constraint(" ++ jsExp (lowerChocoConstraint e) ++ ");\n"
+jsLinks pUID (CEConstraint _ e) = jsVar pUID ++ ".addConstraint(" ++ jsExp (lowerChocoConstraint e) ++ ");\n"
+jsLinks _ (CEAssert _ e) = "assert(" ++ jsExp (lowerChocoConstraint e) ++ ");\n"
+jsLinks _ (CEObjective True e) = "max(" ++ jsExp (lowerChocoTerm e) ++ ");\n"
+jsLinks _ (CEObjective False e) = "min(" ++ jsExp (lowerChocoTerm e) ++ ");\n"
 jsLinks _ (CEInitializer _ _ e) = error $ "[bug] Choco: an initializer that was not lowered to a constraint, with the value " ++ jsExp e
 
 prop :: String -> Maybe String -> String
@@ -141,7 +144,7 @@ jsExp CThis = "$this()"  -- this is a keyword in Javascript
 jsExp (CGlobal u) = "global(" ++ jsVar u ++ ")"
 jsExp (CName n) = jsLocalVar n
 jsExp (CInt val) = "constant(" ++ show val ++ ")"
-jsExp (CStr val) = "constant(" ++ show val ++ ")"
+jsExp (CStr val) = "constant(" ++ jsString (unescapeClaferString val) ++ ")"
 jsExp (CDouble val) = "constant(" ++ show val ++ ")"
 jsExp (CDecimal val) = "decimal(\"" ++ val ++ "\")"
 jsExp (CEmpty "Int") = "constant(Int)"
@@ -149,7 +152,10 @@ jsExp (CEmpty c) = "constant(" ++ jsVar c ++ ")"
 jsExp (CJoin e c) = "join(" ++ jsExp e ++ ", " ++ jsVar c ++ ")"
 jsExp (CJoinRef e) = "joinRef(" ++ jsExp e ++ ")"
 jsExp (CJoinParent e) = "joinParent(" ++ jsExp e ++ ")"
+jsExp (CFun "sumRaw" [a]) = "sum(" ++ jsExp a ++ ")"
+jsExp (CFun "productRaw" [a]) = "product(" ++ jsExp a ++ ")"
 jsExp (CFun f args') = f ++ "(" ++ intercalate ", " (map jsExp args') ++ ")"
+jsExp (CLet _ _ _) = error "[bug] Choco: unlowered CLet"
 jsExp (CQuant q [] body') = jsQuant q ++ "(" ++ jsExp body' ++ ")"
 jsExp (CQuant q decls' body') =
     jsQuant q ++ "([" ++ intercalate ", " (map jsDecl decls') ++ "], " ++ jsExp body' ++ ")"
@@ -164,3 +170,187 @@ jsQuant ISome = "some"
 jsQuant IAll = "all"
 jsQuant IOne = "one"
 jsQuant ILone = "lone"
+
+-- | Lowers static @CLet@ bindings for Choco: evaluates bindings in their lexical environment
+--   and conjoins strict right-hand side definedness (respecting declaration guards and quantifiers),
+--   matching chocosolver's @ToAst@.
+lowerChocoConstraint :: CExp -> CExp
+lowerChocoConstraint e
+    | not (hasCLet e) = stripCGuards e
+    | otherwise = case chocoDefined used Map.empty False e of
+        Nothing -> chocoValue used Map.empty e
+        Just d  -> CFun "and" [d, chocoValue used Map.empty e]
+  where
+    used = cNamesIn e
+
+lowerChocoTerm :: CExp -> CExp
+lowerChocoTerm e
+    | not (hasCLet e) = stripCGuards e
+    | otherwise = chocoValue (cNamesIn e) Map.empty e
+
+hasCLet :: CExp -> Bool
+hasCLet (CLet _ _ _) = True
+hasCLet (CJoin e _) = hasCLet e
+hasCLet (CJoinRef e) = hasCLet e
+hasCLet (CJoinParent e) = hasCLet e
+hasCLet (CFun _ args) = any hasCLet args
+hasCLet (CQuant _ ds body') = any (\(CDecl _ _ b) -> hasCLet b) ds || hasCLet body'
+hasCLet _ = False
+
+stripCGuards :: CExp -> CExp
+stripCGuards (CJoin e c) = CJoin (stripCGuards e) c
+stripCGuards (CJoinRef e) = CJoinRef (stripCGuards e)
+stripCGuards (CJoinParent e) = CJoinParent (stripCGuards e)
+stripCGuards (CFun op' args) = CFun (stripCGuardOp op') (map stripCGuards args)
+stripCGuards (CQuant q ds body') =
+    CQuant q (map (\(CDecl d ls b) -> CDecl d ls (stripCGuards b)) ds) (stripCGuards body')
+stripCGuards (CLet n v b) = CLet n (stripCGuards v) (stripCGuards b)
+stripCGuards e = e
+
+stripCGuardOp :: String -> String
+stripCGuardOp op'
+    | op' == iGuard    = "implies"
+    | op' == iNegGuard = "and"
+    | otherwise        = op'
+
+cNamesIn :: CExp -> Set.Set String
+cNamesIn (CName n) = Set.singleton n
+cNamesIn (CJoin e _) = cNamesIn e
+cNamesIn (CJoinRef e) = cNamesIn e
+cNamesIn (CJoinParent e) = cNamesIn e
+cNamesIn (CFun _ args) = Set.unions (map cNamesIn args)
+cNamesIn (CQuant _ ds body') =
+    Set.unions (cNamesIn body' : [ Set.union (Set.fromList ls) (cNamesIn b) | CDecl _ ls b <- ds ])
+cNamesIn (CLet n v b) = Set.insert n (Set.union (cNamesIn v) (cNamesIn b))
+cNamesIn _ = Set.empty
+
+freshCName :: Set.Set String -> String -> String
+freshCName used base = head [ n | k <- [1 :: Int ..], let n = base ++ "_" ++ show k, Set.notMember n used ]
+
+chocoValue :: Set.Set String -> Map.Map String CExp -> CExp -> CExp
+chocoValue used env e = case e of
+    CName n -> Map.findWithDefault e n env
+    CLet n val body' ->
+        let v = chocoValue used env val
+        in chocoValue used (Map.insert n v env) body'
+    CJoin inner c -> CJoin (chocoValue used env inner) c
+    CJoinRef inner -> CJoinRef (chocoValue used env inner)
+    CJoinParent inner -> CJoinParent (chocoValue used env inner)
+    CFun op' args -> CFun (stripCGuardOp op') (map (chocoValue used env) args)
+    CQuant q ds body' ->
+        let (ds', used', env') = lowerCDecls used env ds
+        in CQuant q ds' (chocoValue used' env' body')
+    _ -> e
+
+lowerCDecls :: Set.Set String -> Map.Map String CExp -> [CDecl] -> ([CDecl], Set.Set String, Map.Map String CExp)
+lowerCDecls used env [] = ([], used, env)
+lowerCDecls used env (CDecl disj locs dom : rest) =
+    let dom' = chocoValue used env dom
+        freeInEnv = Set.unions (map cNamesIn (Map.elems env))
+        (locs', used1, env1) = foldl renameOne ([], used, env) locs
+        renameOne (acc, u, m) loc
+            | Set.member loc freeInEnv =
+                let loc' = freshCName u loc
+                in (acc ++ [loc'], Set.insert loc' u, Map.insert loc (CName loc') m)
+            | otherwise = (acc ++ [loc], u, Map.delete loc m)
+        (rest', used2, env2) = lowerCDecls used1 env1 rest
+    in (CDecl disj locs' dom' : rest', used2, env2)
+
+-- | Returns @Nothing@ when definedness is trivially true, or @Just formula@ otherwise.
+chocoDefined :: Set.Set String -> Map.Map String CExp -> Bool -> CExp -> Maybe CExp
+chocoDefined used env strict e
+    | not strict && not (hasCLet e) = Nothing
+    | otherwise = case e of
+        CLet n val body' ->
+            let dVal = chocoDefined used env True val
+                v = chocoValue used env val
+                dBody = chocoDefined used (Map.insert n v env) strict body'
+            in combineAnd [dVal, dBody]
+        CFun op' [cond, body'] | op' == iGuard || op' == iNegGuard ->
+            let dCond = chocoDefined used env strict cond
+                dBody = chocoDefined used env strict body'
+                guarded = (\db -> CFun "implies" [chocoValue used env cond, db]) <$> dBody
+            in combineAnd [dCond, guarded]
+        CQuant _ ds@(_:_) body' -> chocoDefinedQuant used env strict ds body'
+        CQuant _ [] body' -> chocoDefined used env strict body'
+        CFun op' args ->
+            let ds = map (chocoDefined used env strict) args
+                divCheck = if strict && op' `elem` ["div", "mod"] && length args >= 2
+                    then divisorDefined (chocoValue used env (args !! 1))
+                    else Nothing
+            in combineAnd (ds ++ [divCheck])
+        CJoin inner _ -> chocoDefined used env strict inner
+        CJoinRef inner -> chocoDefined used env strict inner
+        CJoinParent inner -> chocoDefined used env strict inner
+        _ -> Nothing
+
+chocoDefinedQuant :: Set.Set String -> Map.Map String CExp -> Bool -> [CDecl] -> CExp -> Maybe CExp
+chocoDefinedQuant used env strict [] body' = chocoDefined used env strict body'
+chocoDefinedQuant used env strict (CDecl disj locs dom : rest) body' =
+    let dDom = chocoDefined used env strict dom
+        vDom = chocoValue used env dom
+        freeInEnv = Set.unions (map cNamesIn (Map.elems env))
+        (locs', used', env') = foldl renameOne ([], used, env) locs
+        renameOne (acc, u, m) loc
+            | Set.member loc freeInEnv =
+                let loc' = freshCName u loc
+                in (acc ++ [loc'], Set.insert loc' u, Map.insert loc (CName loc') m)
+            | otherwise = (acc ++ [loc], u, Map.delete loc m)
+        dRest = chocoDefinedQuant used' env' strict rest body'
+        wrapped = (\dr -> CQuant IAll [CDecl disj locs' vDom] dr) <$> dRest
+    in combineAnd [dDom, wrapped]
+
+divisorDefined :: CExp -> Maybe CExp
+divisorDefined (CInt 0) = Just (CFun "equal" [CInt 0, CInt 1])
+divisorDefined (CInt _) = Nothing
+divisorDefined (CDecimal s)
+    | all (\c -> c == '0' || c == '.' || c == '-') s = Just (CFun "equal" [CInt 0, CInt 1])
+    | otherwise = Nothing
+divisorDefined d = Just (CFun "notEqual" [CFun "add" [d, CInt 0], CInt 0])
+
+combineAnd :: [Maybe CExp] -> Maybe CExp
+combineAnd xs = case [ x | Just x <- xs ] of
+    [] -> Nothing
+    cs -> Just (foldl1 (\a b -> CFun "and" [a, b]) cs)
+
+-- | Decodes a Clafer source string token (including its outer quotes and escapes) into its
+--   character value, matching chocosolver's @Lexer.unescape@.
+unescapeClaferString :: String -> String
+unescapeClaferString ('"' : rest)
+    | not (null rest), last rest == '"' = decode (init rest)
+  where
+    decode [] = []
+    decode ('\\' : 'n' : cs) = '\n' : decode cs
+    decode ('\\' : 't' : cs) = '\t' : decode cs
+    decode ('\\' : '"' : cs) = '"' : decode cs
+    decode ('\\' : '\\' : cs) = '\\' : decode cs
+    decode ('\\' : 'u' : a : b : c : d : cs)
+        | all isHexDigit [a, b, c, d] = chr (hexVal [a, b, c, d]) : decode cs
+    decode ('\\' : c : cs) = c : decode cs
+    decode (c : cs) = c : decode cs
+    hexVal = foldl (\acc ch -> acc * 16 + hexDigit ch) 0
+    hexDigit ch
+        | '0' <= ch && ch <= '9' = ord ch - ord '0'
+        | 'a' <= ch && ch <= 'f' = ord ch - ord 'a' + 10
+        | otherwise              = ord ch - ord 'A' + 10
+unescapeClaferString s = s
+
+-- | Formats a character value as a JavaScript string literal.
+jsString :: String -> String
+jsString s = '"' : concatMap escapeChar s ++ "\""
+  where
+    escapeChar '"'      = "\\\""
+    escapeChar '\\'     = "\\\\"
+    escapeChar '\n'     = "\\n"
+    escapeChar '\r'     = "\\r"
+    escapeChar '\t'     = "\\t"
+    escapeChar '\b'     = "\\b"
+    escapeChar '\f'     = "\\f"
+    escapeChar '\x2028' = "\\u2028"
+    escapeChar '\x2029' = "\\u2029"
+    escapeChar c
+        | n < 0x20 || n == 0x7f = "\\u" ++ replicate (4 - length h) '0' ++ h
+        | otherwise             = [c]
+      where
+        n = ord c
+        h = showHex n ""

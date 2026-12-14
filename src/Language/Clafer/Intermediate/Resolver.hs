@@ -101,6 +101,7 @@ nameIExp x = case x of
     decls'' <- mapM nameIDecl decls'
     pexp'  <- namePExp pexp
     return $ IDeclPExp quant' decls'' pexp'
+  ILet n val body' -> ILet n <$> namePExp val <*> namePExp body'
   IFunExp op' pexps -> IFunExp op' `liftM` mapM namePExp pexps
   _ -> return x
 

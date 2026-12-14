@@ -84,7 +84,7 @@ $validate.addConstraint(none(join(join(joinParent($this()), $mode), $cvlGraph)))
 $ca1.addConstraint(some(join(join(join($this(), $functional), $mode), $alloy)));
 $ca2.addConstraint(some(join(join(join($this(), $functional), $mode), $alloy)));
 $ca2.addConstraint(some(join(join($this(), $functional), $validate)));
-$ca2.addConstraint(equal(joinRef(join(join(join($this(), $functional), $validate), $tooldir)), constant("\"~/clafer-tools-0.3.1/tools\"")));
+$ca2.addConstraint(equal(joinRef(join(join(join($this(), $functional), $validate), $tooldir)), constant("~/clafer-tools-0.3.1/tools")));
 $ca3.addConstraint(some(join(join(join($this(), $functional), $mode), $alloy)));
 $ca3.addConstraint(some(join(join($this(), $functional), $keep_unused)));
 $ca3.addConstraint(some(join(join($this(), $functional), $flatten_inheritance)));

@@ -25,7 +25,6 @@ into Intermediate representation (IR) from "Language.Clafer.Intermediate.Intclaf
 -}
 module Language.Clafer.Intermediate.Desugarer where
 
-import Data.Data (Data, cast, gmapQ, gmapT)
 import Data.List (nub)
 import Data.Maybe (fromMaybe, mapMaybe)
 import Numeric (showEFloat, showFFloat)
@@ -516,7 +515,7 @@ desugarExp' x = let x' =  translateTmpPatterns x in case x' of
   EJoin _ exp0 exp'         -> dop iJoin         [exp0, exp']
   ClaferId _ name  -> desugarName name
   TransitionExp s e1 arrow e2 -> desugarTransition s e1 arrow e2
-  LetExp _ vb e -> desugarExp' $ desugarLet vb e
+  LetExp _ (VarBinding _ locid val) body' -> ILet (desugarLocId locid) (desugarExp val) (desugarExp body')
   TmpPatNever _ p scope -> desugarPattern "never" [p] scope
   TmpPatSometime _ p scope -> desugarPattern "sometime" [p] scope
   TmpPatLessOrOnce _ p scope -> desugarPattern "lonce" [p] scope
@@ -532,57 +531,6 @@ desugarExp' x = let x' =  translateTmpPatterns x in case x' of
   showPatErr = error ("[bug] Desugarer: pattern expressions should have been transformed previously. Problem expression:\n" ++ show x)
   dop = desugarOp desugarExp
   dpe = desugarPath.desugarExp
-
--- | @let v = e in body@ is @body@ with @e@ for the name @v@. A quantifier or a @let@ in @body@
---   which binds @v@ again hides it there, and one which binds a name used in @e@ is renamed
---   to a fresh name, e.g., @x_1@, so that @e@ keeps its meaning.
-desugarLet :: VarBinding -> Exp -> Exp
-desugarLet (VarBinding _ (LocIdIdent _ (PosIdent (_, v))) e) = substName v e
-
--- | Substitutes an expression for the free occurrences of a local name.
-substName :: String -> Exp -> Exp -> Exp
-substName v e = goE
-  where
-  namesOfE = namesIn e
-  go :: Data a => a -> a
-  go x = case cast x of
-    Just ex -> fromMaybe x $ cast $ goE ex
-    Nothing -> gmapT go x
-  goE :: Exp -> Exp
-  goE x = case x of
-    ClaferId _ (Path _ [ModIdIdent _ (PosIdent (_, n))]) | n == v -> e
-    EDeclAllDisj s d b -> let (d', b') = goDecl d b in EDeclAllDisj s d' b'
-    EDeclAll s d b -> let (d', b') = goDecl d b in EDeclAll s d' b'
-    EDeclQuantDisj s q d b -> let (d', b') = goDecl d b in EDeclQuantDisj s q d' b'
-    EDeclQuant s q d b -> let (d', b') = goDecl d b in EDeclQuant s q d' b'
-    LetExp s (VarBinding s' l e') b -> case goBound [l] b of
-      ([l'], b') -> LetExp s (VarBinding s' l' $ goE e') b'
-      _ -> x
-    _ -> gmapT go x
-  goDecl (Decl s ls set) b = let (ls', b') = goBound ls b in (Decl s ls' $ goE set, b')
-  -- the names bound by a quantifier or a let, and its body
-  goBound :: [LocId] -> Exp -> ([LocId], Exp)
-  goBound ls b
-    | v `elem` map locIdName ls  = (ls, b)
-    | v `notElem` namesIn b     = (ls, b)
-    | otherwise                 = (ls', goE $ foldr renameIn b $ zip ls ls')
-    where
-    taken = namesOfE ++ namesIn b ++ map locIdName ls
-    ls' = map rename ls
-    rename l@(LocIdIdent s (PosIdent (p, n)))
-      | n `elem` namesOfE = LocIdIdent s $ PosIdent (p, head [ n' | k <- [1 :: Int ..], let n' = n ++ "_" ++ show k, n' `notElem` taken ])
-      | otherwise         = l
-    renameIn (old, new@(LocIdIdent s _)) b'
-      | old == new = b'
-      | otherwise  = substName (locIdName old) (ClaferId s $ Path s [ModIdIdent s $ locIdPosIdent new]) b'
-  locIdName (LocIdIdent _ (PosIdent (_, n))) = n
-  locIdPosIdent (LocIdIdent _ i) = i
-
--- | The identifiers in a part of the AST.
-namesIn :: Data a => a -> [String]
-namesIn x = case cast x of
-  Just (PosIdent (_, n)) -> [n]
-  Nothing                -> concat $ gmapQ namesIn x
 
 desugarOp :: (a -> PExp) -> String -> [a] -> IExp
 desugarOp f op' exps' =
@@ -609,6 +557,7 @@ sugarExp' x = case x of
     EDeclQuantDisj noSpan (sugarQuant quant') (sugarDecl decl) (sugarExp pexp)
   IDeclPExp quant' [decl@(IDecl False _ _)] pexp ->
     EDeclQuant noSpan (sugarQuant quant') (sugarDecl decl) (sugarExp pexp)
+  ILet v val body' -> LetExp noSpan (VarBinding noSpan (sugarLocId v) (sugarExp val)) (sugarExp body')
   IClaferId "" id' _ _ -> ClaferId noSpan $ Path noSpan [ModIdIdent noSpan $ mkIdent id']
   IClaferId modName' id' _ _ -> ClaferId noSpan $ Path noSpan $ (sugarModId modName') : [sugarModId id']
   IInt n -> EInt noSpan $ PosInteger ((0, 0), show n)
@@ -617,6 +566,7 @@ sugarExp' x = case x of
   IDecimal n -> EReal noSpan $ PosReal ((0, 0), n)
   IReal n -> EReal noSpan $ PosReal ((0, 0), showFFloat Nothing n "")
   IStr str -> EStr noSpan $ PosString ((0, 0), str)
+  IFunExp op' [a] | op' == iPresence -> sugarExp' $ _exp a
   IFunExp op' exps' | op' `elem` richTemporalOps -> sugarRich op' (map sugarExp exps')
   IFunExp op' exps' ->
     if op' `elem` unOps then (sugarUnOp op') (exps''!!0)
@@ -704,10 +654,14 @@ sugarExp' x = case x of
 desugarPath :: PExp -> PExp
 desugarPath (PExp iType' pid' pos' x) = reducePExp $ PExp iType' pid' pos' result
   where
-  result
-    | isSetExp x     = IDeclPExp ISome [] (pExpDefPid pos' x)
-    | isNegSome x = IDeclPExp INo   [] $ _bpexp $ _exp $ head $ _exps x
-    | otherwise   =  x
+  result = case x of
+    -- A let in a Boolean position coerces its body, not the let itself.
+    ILet v val body' -> ILet v val (desugarPath body')
+    -- A captured name can denote a Boolean. Delay implicit presence coercion
+    -- until its lexical type is known in ResolverType; explicit `some` stays a quantifier.
+    _ | isSetExp x  -> IFunExp iPresence [pExpDefPid pos' x]
+      | isNegSome x -> IDeclPExp INo [] $ _bpexp $ _exp $ head $ _exps x
+      | otherwise   -> x
   isNegSome (IFunExp op' [PExp _ _ _ (IDeclPExp ISome [] _)]) = op' == iNot
   isNegSome _ = False
 
@@ -724,6 +678,7 @@ reducePExp (PExp t pid' pos' x) = PExp t pid' pos' $ reduceIExp x
 
 reduceIExp :: IExp -> IExp
 reduceIExp (IDeclPExp quant' decls' pexp) = IDeclPExp quant' decls' $ reducePExp pexp
+reduceIExp (ILet v val body') = ILet v (reducePExp val) (reducePExp body')
 reduceIExp (IFunExp op' exps') = redNav $ IFunExp op' $ map redExps exps'
     where
     (redNav, redExps) = if op' == iJoin then (reduceNav, id) else (id, reducePExp)

@@ -68,11 +68,14 @@ astrPExp (PExp t pid' pos' (IFunExp op' exps')) = PExp t pid' pos' `liftM`
                               (IFunExp op' `liftM` mapM astrPExp exps')
 astrPExp (PExp t pid' pos' (IDeclPExp quant' oDecls' bpexp')) =
     PExp t pid' pos' `liftM` (IDeclPExp quant' oDecls' `liftM` astrPExp bpexp')
+astrPExp (PExp t pid' pos' (ILet n val body')) =
+    PExp t pid' pos' `liftM` (ILet n <$> astrPExp val <*> astrPExp body')
 astrPExp x = return x
 
 astrIExp :: MonadState (Map.Map String Int) m => IExp -> m IExp
 astrIExp x = case x of
   IFunExp op' exps' -> IFunExp op' `liftM` mapM astrPExp exps'
+  ILet n val body' -> ILet n <$> astrPExp val <*> astrPExp body'
   IStr str -> do
     -- a string keeps the index it got first
     modify (\e -> Map.insertWith (\_ old -> old) str (Map.size e) e)

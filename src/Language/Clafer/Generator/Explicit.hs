@@ -174,9 +174,13 @@ exExp (CJoinRef e) = exOperand e ++ ".dref"
 exExp (CJoinParent e) = exOperand e ++ ".parent"
 -- a quantifier over a set as written, e.g., some x
 exExp (CQuant q [] set) = exQuant q ++ " " ++ exOperand set
-exExp (CQuant q decls' body') = exQuant q ++ " " ++ intercalate ", " (map exDecl decls') ++ " | " ++ exExp body'
+exExp (CQuant q decls' body') = exQuant q ++ " " ++ intercalate ", " (map exDecl decls') ++ " | " ++ exExp1 body'
   where
-    exDecl (CDecl isDisj' locals set) = (if isDisj' then "disj " else "") ++ intercalate "; " locals ++ " : " ++ exExp set
+    exDecl (CDecl isDisj' locals set) = (if isDisj' then "disj " else "") ++ intercalate "; " locals ++ " : " ++ exDeclSet set
+    exDeclSet s@CLet{} = "(" ++ exExp s ++ ")"
+    exDeclSet s@(CFun "ifThenElse" _) = "(" ++ exExp s ++ ")"
+    exDeclSet s = exExp s
+exExp (CLet n val body') = "let " ++ n ++ " = " ++ exOperand val ++ " in " ++ exExp1 body'
 exExp (CFun f args')
     | Just (kind, scope) <- patternOf f = exPattern kind scope args'
     | f `elem` transitionOps = exTransition f args'
@@ -186,7 +190,9 @@ exExp (CFun f args') = case (f, args') of
     ("minus", [a])     -> "-" ++ (if isConstantExp a then "(" ++ exExp a ++ ")" else exOperand a)
     ("card", [a])      -> "#" ++ exOperand a
     ("sum", [a])       -> "sum " ++ exOperand a ++ ".dref"
+    ("sumRaw", [a])    -> "sum " ++ exOperand a
     ("product", [a])   -> "product " ++ exOperand a ++ ".dref"
+    ("productRaw", [a]) -> "product " ++ exOperand a
     ("maximum", [a])   -> "max " ++ exOperand a
     ("minimum", [a])   -> "min " ++ exOperand a
     ("concat", [a, b]) -> "concat(" ++ exExp a ++ ", " ++ exExp b ++ ")"
@@ -202,7 +208,7 @@ exExp (CFun f args') = case (f, args') of
     isConstantExp _ = False
     binaryOps =
         [ ("add", "+"), ("sub", "-"), ("mul", "*"), ("div", "/"), ("mod", "%")
-        , ("and", "&&"), ("or", "||"), ("implies", "=>"), ("ifOnlyIf", "<=>"), ("xor", "xor")
+        , ("and", "&&"), ("or", "||"), ("implies", "=>"), ("$guard", "=>"), ("$negGuard", "&&"), ("ifOnlyIf", "<=>"), ("xor", "xor")
         , ("lessThan", "<"), ("lessThanEqual", "<="), ("greaterThan", ">"), ("greaterThanEqual", ">=")
         , ("equal", "="), ("notEqual", "!="), ("$in", "in"), ("notIn", "not in")
         , ("union", "++"), ("diff", "--"), ("inter", "**"), ("U", "U"), ("W", "W"), ("since", "since"), ("triggered", "triggered") ]
@@ -242,6 +248,12 @@ exQuant ISome = "some"
 exQuant IAll = "all"
 exQuant IOne = "one"
 exQuant ILone = "lone"
+
+-- | An expression at Exp1 precedence (the body of a quantifier or let): transitions have lower
+--   precedence, so wrap them in parentheses.
+exExp1 :: CExp -> String
+exExp1 b@(CFun f _) | f `elem` transitionOps = "(" ++ exExp b ++ ")"
+exExp1 b = exExp b
 
 -- | An operand: navigation and atoms as they are, other expressions in parentheses
 exOperand :: CExp -> String

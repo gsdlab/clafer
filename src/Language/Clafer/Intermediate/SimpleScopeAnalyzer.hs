@@ -353,11 +353,30 @@ directSuper uidClaferMap' clafer =
     second (_:x:_) = Just x
 
 
--- Find all constraints
+-- Find all constraints, expanding same-state let bindings only for syntactic scope hints
 findConstraints :: IElement -> [PExp]
-findConstraints IEConstraint'{_cpexp = c} = [c]
+findConstraints IEConstraint'{_cpexp = c} = [expandScopeLets Map.empty c]
 findConstraints (IEClafer clafer) = concatMap findConstraints (_elements clafer)
 findConstraints _ = []
+
+-- | Expands @let@ bindings only for same-state syntactic scope hints (counts and top-level
+--   quantifiers), never across temporal operators. Only @CapturedBind@ references are expanded,
+--   so a quantifier shadowing the same spelling is preserved.
+expandScopeLets :: Map String PExp -> PExp -> PExp
+expandScopeLets env p@PExp{_exp = e} = case e of
+    ILet n val body' ->
+        let val' = expandScopeLets env val
+        in expandScopeLets (Map.insert n val' env) body'
+    IClaferId{_sident = s, _binding = CapturedBind _} ->
+        Map.findWithDefault p s env
+    IFunExp op' args
+        | op' `elem` (propertyKeywords ++ ltlOps ++ richTemporalOps) -> p
+        | otherwise -> p{_exp = IFunExp op' (map (expandScopeLets env) args)}
+    IDeclPExp q decls' body' ->
+        let env' = foldr Map.delete env (concatMap _decls decls')
+        in p{_exp = IDeclPExp q (map (\d -> d{_body = expandScopeLets env (_body d)}) decls')
+                                (expandScopeLets env' body')}
+    _ -> p
 
 -- Finds all the direct ancestors (ie. children)
 childClafers :: IClafer -> [IClafer]
