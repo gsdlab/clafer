@@ -643,16 +643,6 @@ iLet = "let"
 iPresence :: String
 iPresence = "$presence"
 
--- | Internal marker for declaration/anchor-generated guard implications in backend cores,
---   distinguishing them from user implications for strict @let@ RHS definedness.
-iGuard :: String
-iGuard = "$guard"
-
--- | Internal marker for negated anchor guards (@birth && a@ under @!@) in backend cores:
---   its value is conjunction while its definedness is guarded by the anchor condition.
-iNegGuard :: String
-iNegGuard = "$negGuard"
-
 -- | Internal marker in Alloy @let@ lowering for an already-captured value expression.
 iValue :: String
 iValue = "$value"

@@ -508,6 +508,14 @@ makeLenses ''PExp
 makeLenses ''IExp
 makeLenses ''IDecl
 
+-- | Whether an expression contains any @ILet@ binding.
+hasLet :: PExp -> Bool
+hasLet PExp{_exp = e} = case e of
+  ILet{}           -> True
+  IFunExp _ args   -> any hasLet args
+  IDeclPExp _ ds b -> any (hasLet . _body) ds || hasLet b
+  _                -> False
+
 -- | Datatype used for JSON output. See Language.Clafer.gatherObjectivesAndAttributes
 data ObjectivesAndAttributes
   = ObjectivesAndAttributes

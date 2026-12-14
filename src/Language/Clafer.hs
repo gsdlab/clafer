@@ -136,7 +136,7 @@ import           Language.Clafer.Import
 import           Language.Clafer.Intermediate.Desugarer
 import           Language.Clafer.Intermediate.Intclafer
 import           Language.Clafer.Intermediate.AbstractMultiplicity (Bounds (..), lowerAbstractBounds)
-import           Language.Clafer.Intermediate.Core (Semantics (..), enumLiterals, forgetOrigins, lowerToCore, lowerToCoreGuarded, richConstructs)
+import           Language.Clafer.Intermediate.Core (Semantics (..), enumLiterals, forgetOrigins, lowerToCore, richConstructs)
 import           Language.Clafer.Intermediate.Finality (staticClafers)
 import           Language.Clafer.Intermediate.InitializerChecks
 import           Language.Clafer.Intermediate.Resolver
@@ -645,8 +645,8 @@ generate =
       -- the model that the solvers get: without the abstract clafers that nothing needs, unless
       -- they are kept (-k), an optimization for solving, which the explicit models do not make
       solvedModule = if keep_unused cargs then iModule else removeUnusedAbstracts iModule
-      coreModule = lowerAbstractBounds AllBounds $ lowerToCoreGuarded semantics' solvedModule
-      chocoModule = lowerAbstractBounds AllBounds $ lowerToCoreGuarded Static solvedModule
+      coreModule = lowerAbstractBounds AllBounds $ lowerToCore semantics' solvedModule
+      chocoModule = lowerAbstractBounds AllBounds $ lowerToCore Static solvedModule
       -- the explicit core keeps the multiplicities of the nested abstract clafers
       explicitCore = lowerAbstractBounds TopLevelBounds $ lowerToCore semantics' iModule
       -- the explicit model and the JSON IR keep the modeling intent; with --core, the explicit

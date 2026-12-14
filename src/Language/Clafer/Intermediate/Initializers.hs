@@ -45,7 +45,6 @@
 module Language.Clafer.Intermediate.Initializers
   ( Semantics (..)
   , lowerInitializers
-  , lowerInitializersWithGuards
   , initializedClafer
   , initializerValue
   ) where
@@ -66,26 +65,19 @@ data Semantics
 -- | The module with the initializers that the backend does not interpret replaced by
 --   constraints of the parents, right after their clafers.
 lowerInitializers :: Semantics -> IModule -> IModule
-lowerInitializers = lowerInitializersWithGuards False
-
--- | Like 'lowerInitializers', optionally marking declaration-generated presence/birth guards
---   with 'iGuard' so backends can distinguish them from user implications for strict @let@
---   right-hand side definedness.
-lowerInitializersWithGuards :: Bool -> Semantics -> IModule -> IModule
-lowerInitializersWithGuards guarded sem imodule = imodule{_mDecls = lowerElements guarded sem taken $ _mDecls imodule}
+lowerInitializers sem imodule = imodule{_mDecls = lowerElements sem taken $ _mDecls imodule}
   where
   -- the names that a local variable must not shadow
   taken = concat [ [_uid c, _ident c] | c <- universeOn biplate imodule :: [IClafer] ]
        ++ concat [ concatMap _decls ds | PExp{_exp = IDeclPExp _ ds _} <- universeOn biplate imodule :: [PExp] ]
        ++ [ n | PExp{_exp = ILet n _ _} <- universeOn biplate imodule :: [PExp] ]
 
-lowerElements :: Bool -> Semantics -> [String] -> [IElement] -> [IElement]
-lowerElements guarded sem taken = concatMap lowerElement
+lowerElements :: Semantics -> [String] -> [IElement] -> [IElement]
+lowerElements sem taken = concatMap lowerElement
   where
-  guardOp = if guarded then iGuard else iImpl
   lowerElement (IEClafer c) = IEClafer c{_elements = kept} : parentConstraints
     where
-    elements' = lowerElements guarded sem taken $ _elements c
+    elements' = lowerElements sem taken $ _elements c
     kept = [ own e | e <- elements', not (lowered e) ]
     -- the initializers of c, lowered to constraints of its parent, next to c
     parentConstraints = [ IEConstraint' True (asConstraint c e) (Just $ origin c e) | e <- elements', lowered e ]
@@ -104,17 +96,32 @@ lowerElements guarded sem taken = concatMap lowerElement
   lowered (IEInitializer k s _ eq) = sem == Static || k || s || hasTemporal (initializerValue eq)
   lowered _ = False
   asConstraint x (IEInitializer k s _ eq)
-    | sem == Temporal && not k && s = bool iInitially [ implied ]
-    | sem == Temporal && not k = appearing guardOp taken x eq
+    | sem == Temporal && not k && s = bool iInitially [ guardedEq ]
+    | sem == Temporal && not k = appearing taken x eq
     | not k && not s && plural x = eachInstance taken x eq
-    | otherwise = implied
+    | otherwise = guardedEq
     where
-    implied = bool guardOp [ PExp (Just TBoolean) (_pid eq) (_inPos eq) $ IDeclPExp ISome [] $ initializedClafer eq, eq ]
+    -- When the initializer contains a @let@, guard it with a universal quantifier over @xs@
+    -- rather than @some xs => ...@ so that strict @let@ RHS definedness stays guarded by the
+    -- existence of @xs@ both directly and after exporting/recompiling the explicit core.
+    guardedEq
+      | hasLet eq = presenceGuard taken x eq
+      | otherwise = bool iImpl [ PExp (Just TBoolean) (_pid eq) (_inPos eq) $ IDeclPExp ISome [] $ initializedClafer eq, eq ]
     bool op' = PExp (Just TBoolean) (_pid eq) (_inPos eq) . IFunExp op'
   asConstraint _ e = error $ "[bug] Initializers.asConstraint: not an initializer: " ++ show e
   -- a concrete clafer with more than one instance under a parent, whose per-instance := is
   -- @:= each@: without the clock, its multiplicity makes := a set initializer
   plural x = not (_isAbstract x) && maybe False (\(_, m) -> m /= 0 && m /= 1) (_card x)
+
+-- | Presence-guarded equation for an initializer containing @let@:
+--   for a concrete clafer with at most one instance under its parent, quantifies over the
+--   instance (@all x_1 : xs | x_1.dref = e@); for a plural or abstract clafer, quantifies over
+--   @xs@ while keeping the set equation (@all x_1 : xs | xs.dref = e@).
+presenceGuard :: [String] -> IClafer -> PExp -> PExp
+presenceGuard taken x eq
+  | not (_isAbstract x), maybe False (\(_, m) -> m == 0 || m == 1) (_card x) = eachInstance taken x eq
+  | otherwise = PExp (Just TBoolean) (_pid eq) (_inPos eq) $
+      IDeclPExp IAll [IDecl False [localName taken x] (initializedClafer eq)] eq
 
 -- | The per-instance value of the clafer @x@ in a static model, for each instance on its own,
 --   in the context of the parent: @[ all c : this.x | c.dref = e ]@. The local variable has a
@@ -145,21 +152,28 @@ localName taken x = fromMaybe (_ident x) $ find (`notElem` taken) [ _ident x ++ 
 --   of its lifetime, has the value, @[ all c : this.x | (not previous (c in this.x)) => (c.dref = e) ]@
 --   (gsdlab/clafer#127). The constraint holds in every state of the parent. The local variable has
 --   a name that no clafer and no other local variable has, e.g., @x_1@.
-appearing :: String -> [String] -> IClafer -> PExp -> PExp
-appearing guardOp taken x eq@PExp{_exp = IFunExp op' [lhs, value]} =
-    bool $ IDeclPExp IAll [IDecl False [v] xs] $ bool $ IFunExp guardOp
-      [ bool $ IFunExp iNot [bool $ IFunExp iPrevious [bool $ IFunExp iIn [c, xs]]]
-      , eq{_exp = IFunExp op' [ownRef lhs, value]} ]
+appearing :: [String] -> IClafer -> PExp -> PExp
+appearing taken x eq@PExp{_exp = IFunExp op' [lhs, value]} =
+    bool $ IDeclPExp IAll [IDecl False [v] xs] guardedBody
   where
   pos' = _inPos eq
   bool = PExp (Just TBoolean) (_pid eq) pos'
   xs = initializedClafer eq
   v = localName taken x
   c = PExp (_iType xs) "" pos' $ IClaferId "" v False (LocalBind v)
+  cond = bool $ IFunExp iNot [bool $ IFunExp iPrevious [bool $ IFunExp iIn [c, xs]]]
+  bodyEq = eq{_exp = IFunExp op' [ownRef lhs, value]}
+  guardedBody
+    | hasLet value =
+        let g = fromMaybe "guard" $ find (`notElem` (v : taken)) [ "guard_" ++ show k | k <- [1 :: Int ..] ]
+            noClafer = PExp (Just $ TClafer [noClaferIdent]) "" pos' $ IClaferId "" noClaferIdent True (GlobalBind noClaferIdent)
+            dom = PExp (_iType xs) "" pos' $ IFunExp iIfThenElse [cond, c, noClafer]
+        in bool $ IDeclPExp IAll [IDecl False [g] dom] bodyEq
+    | otherwise = bool $ IFunExp iImpl [cond, bodyEq]
   -- c.dref for this.x.dref (x.dref at the top level)
   ownRef p@PExp{_exp = IFunExp j [_, dref]} | j == iJoin = p{_exp = IFunExp j [c, dref]}
   ownRef p = p
-appearing _ _ _ eq = error $ "[bug] Initializers.appearing: not an equation: " ++ show eq
+appearing _ _ eq = error $ "[bug] Initializers.appearing: not an equation: " ++ show eq
 
 -- | The per-instance initial value of the clafer @c@, @initially (this.dref = e')@ in its context,
 --   from the equation @x.dref = e@ in the context of the parent.

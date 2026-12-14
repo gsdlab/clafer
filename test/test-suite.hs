@@ -1332,9 +1332,49 @@ case_LetCapture = do
       ch <- outOf Choco False [c]
       ("equal(constant(0), constant(1))" `isInfixOf` ch) @? (c ++ " (Choco):\n" ++ ch)
     optGuardAlloy <- outOf Alloy False [ "x -> integer ? = let bad = 1 / 0 in 2" ]
-    ("((some x) => (0 = 1))" `isInfixOf` optGuardAlloy) @? optGuardAlloy
+    ("(no x)" `isInfixOf` optGuardAlloy) @? optGuardAlloy
     optGuardChoco <- outOf Choco False [ "x -> integer ? = let bad = 1 / 0 in 2" ]
-    ("implies(some(global($x)), equal(constant(0), constant(1)))" `isInfixOf` optGuardChoco) @? optGuardChoco
+    ("all([decl([$_x_1 = local(\"x_1\")], global($x))], equal(constant(0), constant(1)))" `isInfixOf` optGuardChoco) @? optGuardChoco
+    -- Explicit-core export preserves guarded definedness: recompiling the exported core produces
+    -- the exact same Alloy and Choco outputs (modulo warning line numbers) as direct compilation.
+    let stripHeader = unlines . dropWhile (/= "open util/integer") . lines
+    forM_ [ [ "x -> integer ? = let bad = 1 / 0 in 2", "[ no x ]" ]
+          , [ "xs -> integer * = let bad = 1 / 0 in (1 ++ 2)", "[ no xs ]" ]
+          , [ "abstract Val -> integer = let bad = 1 / 0 in 2", "v : Val ?", "[ no v ]" ]
+          ] $ \m -> do
+      coreTxt <- outOf Clafer True m
+      fixpoint m
+      directAlloy <- outOf Alloy False m
+      recompAlloy <- outOf Alloy False (lines coreTxt)
+      stripHeader directAlloy == stripHeader recompAlloy @? ("Core export changed Alloy:\n" ++ directAlloy ++ "\n---\n" ++ recompAlloy)
+      directChoco <- outOf Choco False m
+      recompChoco <- outOf Choco False (lines coreTxt)
+      directChoco == recompChoco @? ("Core export changed Choco:\n" ++ directChoco ++ "\n---\n" ++ recompChoco)
+    forM_ [ [ "v -> integer", "[ initially (v = 1 && X (v = 0)) ]", "[ initially (let ok = 1 / v.dref in ok = 1) ]" ]
+          , [ "P ?", "  [ finally (let bad = 1 / 0 in 1 = 1) ]", "[ G some P ]" ]
+          , [ "P ?", "  flag ?", "  x -> integer := let bad = 1 / 0 in if X some flag then 1 else 2", "[ G no P ]" ]
+          ] $ \m -> do
+      coreTxt <- outOf Clafer True m
+      fixpoint m
+      directAlloy <- outOf Alloy False m
+      recompAlloy <- outOf Alloy False (lines coreTxt)
+      stripHeader directAlloy == stripHeader recompAlloy @? ("Temporal core export changed Alloy:\n" ++ directAlloy ++ "\n---\n" ++ recompAlloy)
+    -- Aggregates over captured integer/clafer sets (Alloy static & temporal, Choco)
+    sumUnionAlloy <- outOf Alloy False [ "[ let s = (1 ++ 2) in sum s = 3 ]" ]
+    ("1.plus[2]" `isInfixOf` sumUnionAlloy && not ("temp.2" `isInfixOf` sumUnionAlloy)) @? sumUnionAlloy
+    sumUnionChoco <- outOf Choco False [ "[ let s = (1 ++ 2) in sum s = 3 ]" ]
+    ("equal(add(constant(1), constant(2)), constant(3))" `isInfixOf` sumUnionChoco) @? sumUnionChoco
+    prodUnionChoco <- outOf Choco False [ "[ let s = (1 ++ 2) in product s = 2 ]" ]
+    ("equal(mul(constant(1), constant(2)), constant(2))" `isInfixOf` prodUnionChoco) @? prodUnionChoco
+    sumRefUnionChoco <- outOf Choco False [ "a -> integer = 1", "b -> integer = 2", "[ let s = (a ++ b) in sum s = 3 ]" ]
+    ("add(sum(global($a)), sum(global($b)))" `isInfixOf` sumRefUnionChoco) @? sumRefUnionChoco
+    sumTemporalAlloy <- outOf Alloy False [ "xs -> integer 2", "[ initially (let s = xs.dref in X (sum s = 3)) ]" ]
+    ("sum temp :" `isInfixOf` sumTemporalAlloy && "| temp)" `isInfixOf` sumTemporalAlloy) @? sumTemporalAlloy
+    -- Optimization objectives enforce strict let RHS definedness in Choco
+    objBadChoco <- outOf Choco False [ "a -> integer = 1", "<< minimize (let bad = 1 / 0 in a.dref) >>" ]
+    ("Constraint(equal(constant(0), constant(1)));" `isInfixOf` objBadChoco && "min(joinRef(global($a)));" `isInfixOf` objBadChoco) @? objBadChoco
+    objDynChoco <- outOf Choco False [ "a -> integer", "<< maximize (let ok = 4 / a.dref in a.dref) >>" ]
+    ("Constraint(notEqual(add(joinRef(global($a)), constant(0)), constant(0)));" `isInfixOf` objDynChoco) @? objDynChoco
     quantGuardAlloy <- outOf Alloy False [ "A ?", "[ all a : A | let bad = 1 / 0 in 1 = 1 ]" ]
     ("(no A)" `isInfixOf` quantGuardAlloy) @? quantGuardAlloy
     quantGuardChoco <- outOf Choco False [ "A ?", "[ all a : A | let bad = 1 / 0 in 1 = 1 ]" ]

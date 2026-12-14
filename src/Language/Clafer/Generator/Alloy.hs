@@ -508,7 +508,9 @@ genIFunExp    pid'      genEnv    resPath     (IFunExp "max" [exp']) = Concat (I
 -- ignore navigation from the root
 genIFunExp    _         genEnv    resPath     (IFunExp "."  [PExp{_exp=IClaferId{_sident="root"}}, exp2]) = genPExp' genEnv resPath exp2
 genIFunExp    pid'      genEnv    resPath     (IFunExp op' exps')
-  | op' == iSumSet = genIFunExp pid' genEnv resPath (IFunExp iSumSet' [(removeright (head exps')), (getRight $ head exps')])
+  | op' == iSumSet, [arg] <- exps' = case splitSumDref arg of
+      Just (base, ref') -> genIFunExp pid' genEnv resPath (IFunExp iSumSet' [base, ref'])
+      Nothing           -> Concat (IrPExp pid') [CString "sum temp : ", optBrArg genEnv resPath arg, CString " | temp"]
   | op' == iSumSet'  = Concat (IrPExp pid') $ intl exps'' (map CString $ genOp iSumSet)
   | otherwise      = Concat (IrPExp pid') $ intl exps'' (map CString $ genOp op')
   where
@@ -625,7 +627,10 @@ genQuant    x       = case x of
 genDecl :: GenEnv -> [String] -> IDecl -> Concat
 genDecl    genEnv    resPath     x      = case x of
   IDecl disj locids pexp -> cconcat [CString $ genDisj disj, CString " ",
-    CString $ intercalate ", " locids, CString " : ", genPExp genEnv resPath pexp]
+    CString $ intercalate ", " locids, CString " : ", declDom pexp]
+  where
+  declDom p@PExp{_exp = IFunExp op' _} | op' == iIfThenElse = brArg (genPExp genEnv resPath) p
+  declDom p = genPExp genEnv resPath p
 
 
 genDisj :: Bool -> String
@@ -694,14 +699,14 @@ firstCol  = 1 :: ColNo
 firstLine :: LineNo
 firstLine = 1 :: LineNo
 
-removeright :: PExp -> PExp
-removeright (PExp _ _ _ (IFunExp _ (x : (PExp _ _ _ IClaferId{}) : _))) = x
-removeright (PExp _ _ _ (IFunExp _ (x : (PExp _ _ _ (IInt _ )) : _))) = x
-removeright (PExp _ _ _ (IFunExp _ (x : (PExp _ _ _ (IStr _ )) : _))) = x
-removeright (PExp _ _ _ (IFunExp _ (x : (PExp _ _ _ (IDouble _ )) : _))) = x
-removeright (PExp t id' pos (IFunExp o (x1:x2:xs))) = PExp t id' pos (IFunExp o (x1:(removeright x2):xs))
-removeright x@PExp{} = error $ "[bug] AlloyGenerator.removeright: expects a PExp with a IFunExp inside but was given: " ++ show x --This should never happen
-
-getRight :: PExp -> PExp
-getRight (PExp _ _ _ (IFunExp _ (_:x:_))) = getRight x
-getRight p = p
+-- | Splits a dot-join navigation ending in an identifier (such as @xs.dref@ or @a.b.dref@) into
+--   its base set and final relation for Alloy's @sum temp : base | temp.rel@; returns 'Nothing'
+--   for non-join integer sets (which sum directly as @sum temp : arg | temp@).
+splitSumDref :: PExp -> Maybe (PExp, PExp)
+splitSumDref p@PExp{_exp = IFunExp op' [l, r]} | op' == iJoin = case _exp r of
+  IClaferId{} -> Just (l, r)
+  IFunExp op'' _ | op'' == iJoin -> do
+    (rBase, rLast) <- splitSumDref r
+    return (p{_exp = IFunExp iJoin [l, rBase]}, rLast)
+  _ -> Nothing
+splitSumDref _ = Nothing

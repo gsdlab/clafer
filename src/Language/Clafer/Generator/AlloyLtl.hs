@@ -529,8 +529,11 @@ genPExp'    genEnv    resPath     (PExp iType' pid' pos exp') = case exp' of
   IDeclPExp q d pexp -> Concat (IrPExp pid')
     [ CString $ genQuant q, CString " "
     , cintercalate (CString ", ") $ map (genDecl genEnv resPath) d
-    , CString $ optBar d, genPExp' genEnv resPath pexp]
+    , CString $ optBar d, quantBody pexp]
     where
+    -- `some (c => a else b)`: without the parentheses, `some c` would be the condition
+    quantBody p@PExp{_exp = IFunExp op' _} | op' == iIfThenElse = brArg (genPExp' genEnv resPath) p
+    quantBody p = genPExp' genEnv resPath p
     optBar [] = ""
     optBar _  = " | "
   IClaferId _ "integer" _ _ -> CString "Int"
@@ -615,10 +618,6 @@ genIFunExp    _         genEnv    resPath     (IFunExp op' [exp']) | op' == iVal
 genIFunExp    _         genEnv    resPath     (IFunExp op' [var', dom', body']) | op' == iComprehension =
   cconcat [CString "{", genPExp' genEnv resPath var', CString " : ", genPExp' genEnv resPath dom',
            CString " | ", genPExp genEnv resPath body', CString "}"]
-genIFunExp    pid'      genEnv    resPath     (IFunExp op' [a, b]) | op' == iGuard =
-  genIFunExp pid' genEnv resPath (IFunExp iImpl [a, b])
-genIFunExp    pid'      genEnv    resPath     (IFunExp op' [a, b]) | op' == iNegGuard =
-  genIFunExp pid' genEnv resPath (IFunExp iAnd [a, b])
 genIFunExp    pid'      genEnv    resPath     (IFunExp "min" [exp']) = Concat (IrPExp pid') [CString "min[", genPExp' genEnv resPath exp', CString "]"]
 genIFunExp    pid'      genEnv    resPath     (IFunExp "max" [exp']) = Concat (IrPExp pid') [CString "max[", genPExp' genEnv resPath exp', CString "]"]
 -- the navigation starts from the context instance, also after it has disappeared
@@ -661,7 +660,9 @@ genIFunExp    pid'      genEnv    resPath     (IFunExp op' [exp1, exp2])
       Concat (IrPExp pid') [CString $ "not ((" ++ p ++ " and not ", brArg (genPExp' genEnv resPath) exp1,
                              CString $ ") since (" ++ p ++ " and not ", brArg (genPExp' genEnv resPath) exp2, CString "))"]
 genIFunExp    pid'      genEnv    resPath     (IFunExp op' exps')
-  | op' == iSumSet = genIFunExp pid' genEnv resPath (IFunExp iSumSet' [removeright (head exps'), getRight $ head exps'])
+  | op' == iSumSet, [arg] <- exps' = case splitSumDref arg of
+      Just (base, ref') -> genIFunExp pid' genEnv resPath (IFunExp iSumSet' [base, ref'])
+      Nothing           -> Concat (IrPExp pid') [CString "sum temp : ", optBrArg genEnv resPath arg, CString " | temp"]
   | op' == iSumSet' = Concat (IrPExp pid') $ intl exps'' (map CString $ genOp iSumSet)
   | otherwise       = Concat (IrPExp pid') $ intl exps'' (map CString $ genOp op')
   where
@@ -767,19 +768,19 @@ genQuant    x       = case x of
 genDecl :: GenEnv -> [String] -> IDecl -> Concat
 genDecl    genEnv    resPath     x      = case x of
   IDecl disj locids pexp -> cconcat [CString $ if disj then "disj" else "", CString " ",
-    CString $ intercalate ", " locids, CString " : ", genPExp genEnv resPath pexp]
+    CString $ intercalate ", " locids, CString " : ", declDom pexp]
+  where
+  declDom p@PExp{_exp = IFunExp op' _} | op' == iIfThenElse = brArg (genPExp genEnv resPath) p
+  declDom p = genPExp genEnv resPath p
 
-removeright :: PExp -> PExp
-removeright (PExp _ _ _ (IFunExp _ (x : PExp _ _ _ IClaferId{} : _))) = x
-removeright (PExp _ _ _ (IFunExp _ (x : PExp _ _ _ (IInt _ ) : _))) = x
-removeright (PExp _ _ _ (IFunExp _ (x : PExp _ _ _ (IStr _ ) : _))) = x
-removeright (PExp _ _ _ (IFunExp _ (x : PExp _ _ _ (IDouble _ ) : _))) = x
-removeright (PExp t id' pos (IFunExp o (x1:x2:xs))) = PExp t id' pos (IFunExp o (x1:removeright x2:xs))
-removeright x@PExp{} = error $ "[bug] AlloyLtl.removeright: expects a PExp with a IFunExp inside but was given: " ++ show x
-
-getRight :: PExp -> PExp
-getRight (PExp _ _ _ (IFunExp _ (_:x:_))) = getRight x
-getRight p = p
+splitSumDref :: PExp -> Maybe (PExp, PExp)
+splitSumDref p@PExp{_exp = IFunExp op' [l, r]} | op' == iJoin = case _exp r of
+  IClaferId{} -> Just (l, r)
+  IFunExp op'' _ | op'' == iJoin -> do
+    (rBase, rLast) <- splitSumDref r
+    return (p{_exp = IFunExp iJoin [l, rBase]}, rLast)
+  _ -> Nothing
+splitSumDref _ = Nothing
 
 -- mapping line/columns between Clafer and Alloy code
 

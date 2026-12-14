@@ -127,8 +127,15 @@ jsLinks _ (CEClafer CClafer{ccUid, ccLinked, ccRefConstraints, ccElements})
 jsLinks "root" (CEConstraint _ e) = "Constraint(" ++ jsExp (lowerChocoConstraint e) ++ ");\n"
 jsLinks pUID (CEConstraint _ e) = jsVar pUID ++ ".addConstraint(" ++ jsExp (lowerChocoConstraint e) ++ ");\n"
 jsLinks _ (CEAssert _ e) = "assert(" ++ jsExp (lowerChocoConstraint e) ++ ");\n"
-jsLinks _ (CEObjective True e) = "max(" ++ jsExp (lowerChocoTerm e) ++ ");\n"
-jsLinks _ (CEObjective False e) = "min(" ++ jsExp (lowerChocoTerm e) ++ ");\n"
+jsLinks pUID (CEObjective isMax e) =
+    let (mDef, term) = lowerChocoObjective e
+        defConstraint = case mDef of
+            Nothing -> ""
+            Just d
+                | pUID == "root" -> "Constraint(" ++ jsExp d ++ ");\n"
+                | otherwise      -> jsVar pUID ++ ".addConstraint(" ++ jsExp d ++ ");\n"
+        obj = (if isMax then "max" else "min") ++ "(" ++ jsExp term ++ ");\n"
+    in defConstraint ++ obj
 jsLinks _ (CEInitializer _ _ e) = error $ "[bug] Choco: an initializer that was not lowered to a constraint, with the value " ++ jsExp e
 
 prop :: String -> Maybe String -> String
@@ -172,21 +179,25 @@ jsQuant IOne = "one"
 jsQuant ILone = "lone"
 
 -- | Lowers static @CLet@ bindings for Choco: evaluates bindings in their lexical environment
---   and conjoins strict right-hand side definedness (respecting declaration guards and quantifiers),
---   matching chocosolver's @ToAst@.
+--   and conjoins strict right-hand side definedness (respecting quantifiers), matching
+--   chocosolver's @ToAst@. Also normalizes raw @sum@/@product@ aggregates exposed by lowering.
 lowerChocoConstraint :: CExp -> CExp
 lowerChocoConstraint e
-    | not (hasCLet e) = stripCGuards e
+    | not (hasCLet e) = normalizeRawAggs e
     | otherwise = case chocoDefined used Map.empty False e of
         Nothing -> chocoValue used Map.empty e
         Just d  -> CFun "and" [d, chocoValue used Map.empty e]
   where
     used = cNamesIn e
 
-lowerChocoTerm :: CExp -> CExp
-lowerChocoTerm e
-    | not (hasCLet e) = stripCGuards e
-    | otherwise = chocoValue (cNamesIn e) Map.empty e
+-- | Lowers an optimization objective term and returns any strict @let@ definedness obligation
+--   separately so it is emitted as a model constraint.
+lowerChocoObjective :: CExp -> (Maybe CExp, CExp)
+lowerChocoObjective e
+    | not (hasCLet e) = (Nothing, normalizeRawAggs e)
+    | otherwise = (chocoDefined used Map.empty False e, chocoValue used Map.empty e)
+  where
+    used = cNamesIn e
 
 hasCLet :: CExp -> Bool
 hasCLet (CLet _ _ _) = True
@@ -197,21 +208,36 @@ hasCLet (CFun _ args) = any hasCLet args
 hasCLet (CQuant _ ds body') = any (\(CDecl _ _ b) -> hasCLet b) ds || hasCLet body'
 hasCLet _ = False
 
-stripCGuards :: CExp -> CExp
-stripCGuards (CJoin e c) = CJoin (stripCGuards e) c
-stripCGuards (CJoinRef e) = CJoinRef (stripCGuards e)
-stripCGuards (CJoinParent e) = CJoinParent (stripCGuards e)
-stripCGuards (CFun op' args) = CFun (stripCGuardOp op') (map stripCGuards args)
-stripCGuards (CQuant q ds body') =
-    CQuant q (map (\(CDecl d ls b) -> CDecl d ls (stripCGuards b)) ds) (stripCGuards body')
-stripCGuards (CLet n v b) = CLet n (stripCGuards v) (stripCGuards b)
-stripCGuards e = e
+normalizeRawAggs :: CExp -> CExp
+normalizeRawAggs e = case e of
+    CFun "sumRaw" [arg]     -> normalizeChocoAgg "sum" "add" 0 (normalizeRawAggs arg)
+    CFun "productRaw" [arg] -> normalizeChocoAgg "product" "mul" 1 (normalizeRawAggs arg)
+    CFun op' args           -> CFun op' (map normalizeRawAggs args)
+    CJoin inner c           -> CJoin (normalizeRawAggs inner) c
+    CJoinRef inner          -> CJoinRef (normalizeRawAggs inner)
+    CJoinParent inner       -> CJoinParent (normalizeRawAggs inner)
+    CQuant q ds body'       ->
+        CQuant q (map (\(CDecl d ls b) -> CDecl d ls (normalizeRawAggs b)) ds) (normalizeRawAggs body')
+    CLet n v b              -> CLet n (normalizeRawAggs v) (normalizeRawAggs b)
+    _                       -> e
 
-stripCGuardOp :: String -> String
-stripCGuardOp op'
-    | op' == iGuard    = "implies"
-    | op' == iNegGuard = "and"
-    | otherwise        = op'
+normalizeChocoAgg :: String -> String -> Integer -> CExp -> CExp
+normalizeChocoAgg aggOp binOp neutral arg = case arg of
+    CFun "union" [a, b]                    -> CFun binOp [go a, go b]
+    CFun "ifThenElse" [c, t, e]            -> CFun "ifThenElse" [c, go t, go e]
+    CJoinRef (CFun "union" [a, b])         -> CFun binOp [go (CJoinRef a), go (CJoinRef b)]
+    CJoinRef (CFun "ifThenElse" [c, t, e]) -> CFun "ifThenElse" [c, go (CJoinRef t), go (CJoinRef e)]
+    CJoinRef (CEmpty _)                    -> CInt neutral
+    CJoinRef inner                         -> CFun aggOp [inner]
+    CEmpty _                               -> CInt neutral
+    CInt _                                 -> arg
+    CDecimal _                             -> arg
+    CDouble _                              -> arg
+    CFun op' _ | op' `elem` scalarChocoOps -> arg
+    _                                      -> CFun aggOp [arg]
+  where
+    go = normalizeChocoAgg aggOp binOp neutral
+    scalarChocoOps = ["add", "sub", "mul", "div", "mod", "minus", "card", "sum", "product", "minimum", "maximum"]
 
 cNamesIn :: CExp -> Set.Set String
 cNamesIn (CName n) = Set.singleton n
@@ -236,7 +262,11 @@ chocoValue used env e = case e of
     CJoin inner c -> CJoin (chocoValue used env inner) c
     CJoinRef inner -> CJoinRef (chocoValue used env inner)
     CJoinParent inner -> CJoinParent (chocoValue used env inner)
-    CFun op' args -> CFun (stripCGuardOp op') (map (chocoValue used env) args)
+    CFun "sumRaw" [arg]     -> normalizeChocoAgg "sum" "add" 0 (chocoValue used env arg)
+    CFun "productRaw" [arg] -> normalizeChocoAgg "product" "mul" 1 (chocoValue used env arg)
+    CFun "sum" [arg]        -> normalizeChocoAgg "sum" "add" 0 (CJoinRef (chocoValue used env arg))
+    CFun "product" [arg]    -> normalizeChocoAgg "product" "mul" 1 (CJoinRef (chocoValue used env arg))
+    CFun op' args           -> CFun op' (map (chocoValue used env) args)
     CQuant q ds body' ->
         let (ds', used', env') = lowerCDecls used env ds
         in CQuant q ds' (chocoValue used' env' body')
@@ -266,11 +296,6 @@ chocoDefined used env strict e
                 v = chocoValue used env val
                 dBody = chocoDefined used (Map.insert n v env) strict body'
             in combineAnd [dVal, dBody]
-        CFun op' [cond, body'] | op' == iGuard || op' == iNegGuard ->
-            let dCond = chocoDefined used env strict cond
-                dBody = chocoDefined used env strict body'
-                guarded = (\db -> CFun "implies" [chocoValue used env cond, db]) <$> dBody
-            in combineAnd [dCond, guarded]
         CQuant _ ds@(_:_) body' -> chocoDefinedQuant used env strict ds body'
         CQuant _ [] body' -> chocoDefined used env strict body'
         CFun op' args ->

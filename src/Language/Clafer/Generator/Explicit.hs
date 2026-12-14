@@ -208,7 +208,7 @@ exExp (CFun f args') = case (f, args') of
     isConstantExp _ = False
     binaryOps =
         [ ("add", "+"), ("sub", "-"), ("mul", "*"), ("div", "/"), ("mod", "%")
-        , ("and", "&&"), ("or", "||"), ("implies", "=>"), ("$guard", "=>"), ("$negGuard", "&&"), ("ifOnlyIf", "<=>"), ("xor", "xor")
+        , ("and", "&&"), ("or", "||"), ("implies", "=>"), ("ifOnlyIf", "<=>"), ("xor", "xor")
         , ("lessThan", "<"), ("lessThanEqual", "<="), ("greaterThan", ">"), ("greaterThanEqual", ">=")
         , ("equal", "="), ("notEqual", "!="), ("$in", "in"), ("notIn", "not in")
         , ("union", "++"), ("diff", "--"), ("inter", "**"), ("U", "U"), ("W", "W"), ("since", "since"), ("triggered", "triggered") ]

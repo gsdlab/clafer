@@ -414,9 +414,6 @@ chocoModel (imodule@IModule{_mDecls}, genv') scopes (minInt, maxInt) decimalDigi
     mapFunc "--" = "diff"
     mapFunc "**" = "inter"
     mapFunc "ifthenelse" = "ifThenElse"
-    -- internal declaration/anchor guard markers for backend cores
-    mapFunc op' | op' == iGuard = iGuard
-    mapFunc op' | op' == iNegGuard = iNegGuard
     -- the temporal operators, which chocosolver does not solve, by their names
     mapFunc op' | op' `elem` ltlOps = op'
     -- the patterns and transitions of the rich explicit model, which the backends get lowered
