@@ -85,6 +85,12 @@ checkLocale locale dir = do
   (badCode, _, _) <- run ["-m", "html", "--self-contained", "bad.cfr"] B.empty
   assertBool "Malformed model accepted" (badCode /= ExitSuccess)
   readOutput "bad.html" >>= contains "HTML diagnostic lost Unicode text" text
+  -- A byte order mark at the start of a file is skipped, and not written to the outputs.
+  B.writeFile (dir ++ "/bom.cfr") $ B.pack [0xef, 0xbb, 0xbf] <> utf8Bytes source
+  _ <- succeeds ["-m", "clafer", "bom.cfr"] B.empty
+  bom <- readOutput "bom.des.cfr"
+  contains "BOM model lost Unicode text" text bom
+  assertBool "Byte order mark written to the output" $ not $ B.pack [0xef, 0xbb, 0xbf] `B.isInfixOf` bom
   -- Invalid file encoding is rejected, not silently replaced or treated as Latin-1.
   B.writeFile (dir ++ "/invalid.cfr") $ utf8Bytes "// " <> B.pack [0xc3, 0x28]
   (invalidCode, _, _) <- run ["-m", "clafer", "invalid.cfr"] B.empty
