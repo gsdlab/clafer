@@ -1,0 +1,6 @@
+defaultScope(1);
+stringLength(16);
+
+$greeting = Clafer("greeting").withCard(0, 1);
+$greeting.refToUnique(string);
+Constraint(implies(some(global($greeting)), equal(joinRef(global($greeting)), constant("zażółć 😀"))));

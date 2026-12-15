@@ -6,6 +6,9 @@ endef
 
 grammar:
 	bnfc -p "Language.Clafer.Front" --ghc --pos clafer.cf
+	# The customized BNFC emits Latin-1 for char; use Alex's Unicode class.
+	sed 's/^[$$]u = .*/$$u = [. \\n]          -- universal: any Unicode character/' $(FRONT_DIR)/LexClafer.x > $(FRONT_DIR)/LexClafer.x.tmp
+	mv $(FRONT_DIR)/LexClafer.x.tmp $(FRONT_DIR)/LexClafer.x
 	happy -gca $(FRONT_DIR)/ParClafer.y
 	alex -g $(FRONT_DIR)/LexClafer.x
 	rm $(FRONT_DIR)/SkelClafer.hs

@@ -18,7 +18,7 @@ $c = [A-Z\192-\221] # [\215]    -- capital isolatin1 letter FIXME
 $s = [a-z\222-\255] # [\247]    -- small isolatin1 letter FIXME
 $d = [0-9]                -- digit
 $i = [$l $d _ ']          -- identifier character
-$u = [\0-\255]          -- universal: any character
+$u = [. \n]          -- universal: any Unicode character
 
 @rsyms =    -- symbols and non-identifier-like reserved words
    \= | \[ | \] | \< \< | \> \> | \{ | \} | \` | \: | \- \> | \- \> \> | \: \= | \? | \+ | \* | \. \. | \| | \< \= \> | \= \> | \| \| | \& \& | \! | \< | \> | \< \= | \> \= | \! \= | \- | \/ | \% | \# | \< \: | \: \> | \+ \+ | \, | \- \- | \* \* | \& | \. | \- \- \> \> | \- \[ | \] \- \> \> | \- \- \> | \] \- \> | \; | \\ | \( | \)
