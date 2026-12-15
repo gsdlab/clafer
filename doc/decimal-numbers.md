@@ -16,6 +16,8 @@ single- and multi-objective optimization, unsat cores.
 * `real` is the mathematical reals, reserved for native real variables (choco's `RealVar`, Ibex).
 * `double` is IEEE 754 binary floating point, for which neither backend has a solver.
 
+Since Clafer 0.6.1, `clafersg --backend z3` solves `real` exactly and `double` as binary64, and decimals too; Alloy and Choco still do not solve `real` and `double`.
+
 The name says what is supported: `decimal`, like SQL's `DECIMAL`, is exact base-10 arithmetic, so
 `0.1 + 0.2 = 0.3` holds, which it does not for IEEE doubles. Calling the fixed-point type `double`
 would mislead (decided Oct 26, 2026).

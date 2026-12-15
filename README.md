@@ -29,7 +29,7 @@ over time and checking properties of possible behaviors.
 May applications actually combine the three. For example, see [Technical Report: Case Studies on E/E Architectures for Power Window and Central Door Locks Systems](http://www.clafer.org/2016/06/technical-report-case-studies-on-ee.html).
 
 For examples of behavior modeling, see [Behavioral Modeling](https://wiselab.uwaterloo.ca/modelwiki/#behavioral-modeling) section on the wiki.
-Behavior models compile to the temporal logic of Alloy 6: [ClaferIG](https://github.com/gsdlab/claferIG) generates their traces and checks their assertions. The Choco backend supports only static models.
+Behavior models compile to the temporal logic of Alloy 6: [ClaferIG](https://github.com/gsdlab/claferIG) generates their traces and checks their assertions, and so does `clafersg`, which solves them with Alloy. The Choco backend supports only static models. Since 0.6.1, `clafersg --backend z3` solves static and temporal models with Z3, including `real`, `double` and unbounded integers.
 
 ### Resources
 
