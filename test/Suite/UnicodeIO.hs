@@ -65,7 +65,7 @@ checkLocale locale dir = do
         (code, out, err) <- run args input
         assertEqual ("Compiler failed: " ++ show (out, err)) ExitSuccess code
         return out
-  write "part.cfr" $ "B -> string = \"" ++ imported ++ "\"\n"
+  write "part.cfr" $ "café -> string = \"" ++ imported ++ "\"\n"
   write "model.cfr" $ "//# OPTIONS --import=part.cfr\n" ++ source
   -- Read both the root and an import, and write generated code and metadata.
   _ <- succeeds ["-m", "choco", "-m", "html", "-m", "clafer", "--meta-data", "model.cfr"] B.empty
