@@ -1,6 +1,9 @@
-##### Clafer Version 0.6.0, Nov 29, 2026
+##### Clafer Version 0.6.1, unreleased
 
 * Comments, string literals and backend escape blocks accept Unicode, including supplementary characters ([#130](https://github.com/gsdlab/clafer/issues/130)). Names retain the existing ASCII and Latin-1 letter rules. Token spelling and character-based source positions are preserved; backend string escaping and solver alphabet limits are unchanged.
+
+##### Clafer Version 0.6.0, Nov 29, 2026
+
 * Builds with GHC 9.12.4 (Stackage nightly-2026-11-15) and still with GHC 9.6.7.
 * `--validate` runs the Choco output with `<tooldir>/clafersg.jar`, the new name of `chocosolver.jar` (the command `chocosolver` is now `clafersg`).
 * `clafer --version` prints the build date, as chocosolver does: `Clafer v0.6.0.2026-11-29`. It is the day of the build, or of `SOURCE_DATE_EPOCH` when it is set (`Language.Clafer.Version`, `Language.Clafer.BuildDate`).
