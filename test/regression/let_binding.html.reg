@@ -45,27 +45,27 @@ a[href$='Ambiguous name'] {color: yellow}
 
 
 <div>
-<span class="keyword">[</span> <span class="keyword">let </span>t<span class="keyword"> = </span><a href="#xs"><span class="reference">xs</span></a><span class="keyword"> in </span># t = 2 <span class="keyword">]</span></div>
+<span class="keyword">[</span> <span class="keyword">let </span>t<span class="keyword"> = </span><a href="#xs"><span class="reference">xs</span></a><span class="keyword"> in </span># <a href="#t"><span class="reference">t</span></a> = 2 <span class="keyword">]</span></div>
 
 
 <div>
-<span class="keyword">[</span> <span class="keyword">let </span>s<span class="keyword"> = </span><a href="#a"><span class="reference">a</span></a> + <a href="#b"><span class="reference">b</span></a><span class="keyword"> in </span>s &gt; 2 <span class="keyword">]</span></div>
+<span class="keyword">[</span> <span class="keyword">let </span>s<span class="keyword"> = </span><a href="#a"><span class="reference">a</span></a> + <a href="#b"><span class="reference">b</span></a><span class="keyword"> in </span><a href="#s"><span class="reference">s</span></a> &gt; 2 <span class="keyword">]</span></div>
 
 
 <div>
-<span class="keyword">[</span> <span class="keyword">let </span>w<span class="keyword"> = </span><a href="#A"><span class="reference">A</span></a>.<a href="#v"><span class="reference">v</span></a><span class="keyword"> in </span>w = 3 <span class="keyword">]</span></div>
+<span class="keyword">[</span> <span class="keyword">let </span>w<span class="keyword"> = </span><a href="#A"><span class="reference">A</span></a>.<a href="#v"><span class="reference">v</span></a><span class="keyword"> in </span><a href="#w"><span class="reference">w</span></a> = 3 <span class="keyword">]</span></div>
 
 
 <div>
-<span class="keyword">[</span> <span class="keyword">let </span>t<span class="keyword"> = </span>a<span class="keyword"> in </span><span class="keyword">let </span>t<span class="keyword"> = </span><a href="#ys"><span class="reference">ys</span></a><span class="keyword"> in </span># t = 1 <span class="keyword">]</span></div>
+<span class="keyword">[</span> <span class="keyword">let </span>t<span class="keyword"> = </span><a href="#a"><span class="reference">a</span></a><span class="keyword"> in </span><span class="keyword">let </span>t<span class="keyword"> = </span><a href="#ys"><span class="reference">ys</span></a><span class="keyword"> in </span># <a href="#t"><span class="reference">t</span></a> = 1 <span class="keyword">]</span></div>
 
 
 <div>
-<span class="keyword">[</span> <span class="keyword">let </span>t<span class="keyword"> = </span><a href="#a"><span class="reference">a</span></a><span class="keyword"> in </span>all a<span class="keyword"> : </span><a href="#ys"><span class="reference">ys</span></a> | t = a <span class="keyword">]</span></div>
+<span class="keyword">[</span> <span class="keyword">let </span>t<span class="keyword"> = </span><a href="#a"><span class="reference">a</span></a><span class="keyword"> in </span>all a<span class="keyword"> : </span><a href="#ys"><span class="reference">ys</span></a> | <a href="#t"><span class="reference">t</span></a> = <a href="#a"><span class="reference">a</span></a> <span class="keyword">]</span></div>
 
 
 <div>
-<span class="keyword">[</span> <span class="keyword">let </span>t<span class="keyword"> = </span>a<span class="keyword"> in </span><span class="keyword">some</span> t<span class="keyword"> : </span><a href="#ys"><span class="reference">ys</span></a> | <a href="#t"><span class="reference">t</span></a> = 4 <span class="keyword">]</span></div>
+<span class="keyword">[</span> <span class="keyword">let </span>t<span class="keyword"> = </span><a href="#a"><span class="reference">a</span></a><span class="keyword"> in </span><span class="keyword">some</span> t<span class="keyword"> : </span><a href="#ys"><span class="reference">ys</span></a> | <a href="#t"><span class="reference">t</span></a> = 4 <span class="keyword">]</span></div>
 
 </body>
 </html>

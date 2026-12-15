@@ -98,6 +98,7 @@ library
                       , Language.Clafer.Front.ParClafer
                       , Language.Clafer.Front.PrintClafer
                       , Language.Clafer.Generator.Alloy
+                      , Language.Clafer.Generator.AlloyLet
                       , Language.Clafer.Generator.AlloyLtl
                       , Language.Clafer.Generator.AlloyNames
                       , Language.Clafer.Generator.Choco

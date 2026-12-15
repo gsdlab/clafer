@@ -10,4 +10,4 @@ $DateOfBirth.extending($date);
 $JohnDoe.extending($Person);
 $date.refTo(string);
 $Name.refToUnique(string);
-$JohnDoe.addConstraint(and(equal(joinRef(join($this(), $Name)), constant("\"John\"")), equal(joinRef(join($this(), $DateOfBirth)), constant("\"01/02/1985\""))));
+$JohnDoe.addConstraint(and(equal(joinRef(join($this(), $Name)), constant("John")), equal(joinRef(join($this(), $DateOfBirth)), constant("01/02/1985"))));

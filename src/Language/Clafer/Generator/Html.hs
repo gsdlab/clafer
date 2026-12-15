@@ -600,6 +600,7 @@ getUid posIdent@(PosIdent (_, id')) irMap =
     getIdentIExp (IFunExp _ exps') = concatMap getIdentPExp exps'
     getIdentIExp (IClaferId _ id'' _ _) = [id'']
     getIdentIExp (IDeclPExp _ _ pexp) = getIdentPExp pexp
+    getIdentIExp (ILet _ val body') = getIdentPExp val ++ getIdentPExp body'
     getIdentIExp _ = []
     -- the UID of the clafer named so; one UID is the one
     findUid _    [x]    = Just x

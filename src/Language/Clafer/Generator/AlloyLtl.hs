@@ -64,6 +64,7 @@ import Language.Clafer.Common
 import Language.Clafer.ClaferArgs
 import Language.Clafer.Front.AbsClafer hiding (FinalRef, FinalTarget)
 import Language.Clafer.Front.LexClafer
+import Language.Clafer.Generator.AlloyLet (lowerTemporalLets)
 import Language.Clafer.Generator.Concat
 import Language.Clafer.Intermediate.Intclafer hiding (exp)
 
@@ -84,10 +85,11 @@ genAlloyLtlModule :: ([UID], [UID]) -> [UID] -> ClaferArgs -> (IModule, GEnv) ->
 genAlloyLtlModule    statics'          literals' claferargs'   (imodule, genv)    scopes              otherTokens' = (flatten output, filter ((/= NoTrace) . snd) $ mapLineCol output)
   where
   uidIClaferMap' = uidClaferMap genv
+  imodule' = lowerTemporalLets uidIClaferMap' scopes imodule
   -- the clafers of the module, as the optimizer left them: the map of the environment still has
   -- the abstract clafers that no concrete clafer extends, which the optimizer removed
   root = (fromMaybe (error "AlloyLtl: missing root clafer") $ findIClafer uidIClaferMap' rootIdent)
-           { _elements = _mDecls imodule }
+           { _elements = _mDecls imodule' }
   clafers' = tail $ nestedClafers root
   tl = trace_len claferargs'
   genEnv = GenEnv claferargs' uidIClaferMap' clafers' forScopes' statics' literals'
@@ -517,6 +519,7 @@ pushNegations pos' x@(PExp t pid' sp e)
 -- | Whether the formula has temporal operators.
 hasTemporal :: PExp -> Bool
 hasTemporal (PExp _ _ _ e) = case e of
+  IFunExp op' _ | op' == iValue -> False
   IFunExp op' es -> op' `elem` (iFinally : iWeakPrevious : ltlOps) || any hasTemporal es
   IDeclPExp _ _ body' -> hasTemporal body'
   _ -> False
@@ -526,8 +529,11 @@ genPExp'    genEnv    resPath     (PExp iType' pid' pos exp') = case exp' of
   IDeclPExp q d pexp -> Concat (IrPExp pid')
     [ CString $ genQuant q, CString " "
     , cintercalate (CString ", ") $ map (genDecl genEnv resPath) d
-    , CString $ optBar d, genPExp' genEnv resPath pexp]
+    , CString $ optBar d, quantBody pexp]
     where
+    -- `some (c => a else b)`: without the parentheses, `some c` would be the condition
+    quantBody p@PExp{_exp = IFunExp op' _} | op' == iIfThenElse = brArg (genPExp' genEnv resPath) p
+    quantBody p = genPExp' genEnv resPath p
     optBar [] = ""
     optBar _  = " | "
   IClaferId _ "integer" _ _ -> CString "Int"
@@ -539,8 +545,9 @@ genPExp'    genEnv    resPath     (PExp iType' pid' pos exp') = case exp' of
     where
       getTClaferUID (Just TMap{_so = TClafer{_hi = (u:_)}}) = u
       getTClaferUID t = error $ "[bug] AlloyLtl.genPExp'.getTClaferUID: unknown type: " ++ show t
-  -- a variable of a quantifier
+  -- a variable of a quantifier or let capture
   IClaferId _ sid _ (LocalBind _) -> CString sid
+  IClaferId _ sid _ (CapturedBind _) -> CString sid
   IClaferId _ sid istop _ -> CString $
       if head sid `elem` "~@("
         then sid
@@ -568,6 +575,7 @@ genPExp'    genEnv    resPath     (PExp iType' pid' pos exp') = case exp' of
   IDecimal _ -> error "no decimal numbers allowed"
   IReal _ -> error "no real numbers allowed"
   IStr _ -> error "no strings allowed"
+  ILet{} -> error "[bug] AlloyLtl.genPExp': unlowered ILet"
 
 -- | The context instance, as long as it exists.
 thisAlive :: GenEnv -> [String] -> String
@@ -605,6 +613,11 @@ transformExp    x@(IFunExp op' exps'@(e1:e2:_))
 transformExp x = x
 
 genIFunExp :: String -> GenEnv -> [String] -> IExp                  -> Concat
+genIFunExp    _         genEnv    resPath     (IFunExp op' [exp']) | op' == iValue =
+  brArg (genPExp genEnv resPath) exp'
+genIFunExp    _         genEnv    resPath     (IFunExp op' [var', dom', body']) | op' == iComprehension =
+  cconcat [CString "{", genPExp' genEnv resPath var', CString " : ", genPExp' genEnv resPath dom',
+           CString " | ", genPExp genEnv resPath body', CString "}"]
 genIFunExp    pid'      genEnv    resPath     (IFunExp "min" [exp']) = Concat (IrPExp pid') [CString "min[", genPExp' genEnv resPath exp', CString "]"]
 genIFunExp    pid'      genEnv    resPath     (IFunExp "max" [exp']) = Concat (IrPExp pid') [CString "max[", genPExp' genEnv resPath exp', CString "]"]
 -- the navigation starts from the context instance, also after it has disappeared
@@ -647,7 +660,9 @@ genIFunExp    pid'      genEnv    resPath     (IFunExp op' [exp1, exp2])
       Concat (IrPExp pid') [CString $ "not ((" ++ p ++ " and not ", brArg (genPExp' genEnv resPath) exp1,
                              CString $ ") since (" ++ p ++ " and not ", brArg (genPExp' genEnv resPath) exp2, CString "))"]
 genIFunExp    pid'      genEnv    resPath     (IFunExp op' exps')
-  | op' == iSumSet = genIFunExp pid' genEnv resPath (IFunExp iSumSet' [removeright (head exps'), getRight $ head exps'])
+  | op' == iSumSet, [arg] <- exps' = case splitSumDref arg of
+      Just (base, ref') -> genIFunExp pid' genEnv resPath (IFunExp iSumSet' [base, ref'])
+      Nothing           -> Concat (IrPExp pid') [CString "sum temp : ", optBrArg genEnv resPath arg, CString " | temp"]
   | op' == iSumSet' = Concat (IrPExp pid') $ intl exps'' (map CString $ genOp iSumSet)
   | otherwise       = Concat (IrPExp pid') $ intl exps'' (map CString $ genOp op')
   where
@@ -724,7 +739,7 @@ adjustIExp genEnv resPath x = case x of
 adjustNav :: GenEnv -> [String] -> IExp -> (IExp, [String])
 adjustNav genEnv resPath x@(IFunExp op' (pexp0:pexp:_))
   | op' == iJoin = (IFunExp iJoin [pexp0{_exp = iexp0}, pexp{_exp = iexp}], path')
-  | otherwise   = (x, resPath)
+  | otherwise   = (adjustIExp genEnv resPath x, resPath)
   where
   (iexp0, path) = adjustNav genEnv resPath (_exp pexp0)
   (iexp, path') = adjustNav genEnv (typePath path) (_exp pexp)
@@ -740,7 +755,7 @@ adjustNav genEnv resPath x@(IClaferId _ id' _ _)
   parentPath = case findIClafer (uidIClaferMap genEnv) (head resPath) >>= parentOf genEnv of
     Just p  -> _uid p : tail resPath
     Nothing -> tail resPath
-adjustNav _ _ _ = error "AlloyLtl.adjustNav: expects a IFunExp or IClaferId"
+adjustNav genEnv resPath x = (adjustIExp genEnv resPath x, resPath)
 
 genQuant :: IQuant -> String
 genQuant    x       = case x of
@@ -753,19 +768,19 @@ genQuant    x       = case x of
 genDecl :: GenEnv -> [String] -> IDecl -> Concat
 genDecl    genEnv    resPath     x      = case x of
   IDecl disj locids pexp -> cconcat [CString $ if disj then "disj" else "", CString " ",
-    CString $ intercalate ", " locids, CString " : ", genPExp genEnv resPath pexp]
+    CString $ intercalate ", " locids, CString " : ", declDom pexp]
+  where
+  declDom p@PExp{_exp = IFunExp op' _} | op' == iIfThenElse = brArg (genPExp genEnv resPath) p
+  declDom p = genPExp genEnv resPath p
 
-removeright :: PExp -> PExp
-removeright (PExp _ _ _ (IFunExp _ (x : PExp _ _ _ IClaferId{} : _))) = x
-removeright (PExp _ _ _ (IFunExp _ (x : PExp _ _ _ (IInt _ ) : _))) = x
-removeright (PExp _ _ _ (IFunExp _ (x : PExp _ _ _ (IStr _ ) : _))) = x
-removeright (PExp _ _ _ (IFunExp _ (x : PExp _ _ _ (IDouble _ ) : _))) = x
-removeright (PExp t id' pos (IFunExp o (x1:x2:xs))) = PExp t id' pos (IFunExp o (x1:removeright x2:xs))
-removeright x@PExp{} = error $ "[bug] AlloyLtl.removeright: expects a PExp with a IFunExp inside but was given: " ++ show x
-
-getRight :: PExp -> PExp
-getRight (PExp _ _ _ (IFunExp _ (_:x:_))) = getRight x
-getRight p = p
+splitSumDref :: PExp -> Maybe (PExp, PExp)
+splitSumDref p@PExp{_exp = IFunExp op' [l, r]} | op' == iJoin = case _exp r of
+  IClaferId{} -> Just (l, r)
+  IFunExp op'' _ | op'' == iJoin -> do
+    (rBase, rLast) <- splitSumDref r
+    return (p{_exp = IFunExp iJoin [l, rBase]}, rLast)
+  _ -> Nothing
+splitSumDref _ = Nothing
 
 -- mapping line/columns between Clafer and Alloy code
 

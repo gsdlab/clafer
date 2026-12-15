@@ -82,9 +82,10 @@ toAlloyNames names imodule
     r u = Map.findWithDefault u u names
     renameClafer c = c{_uid = r (_uid c), _parentUID = r (_parentUID c)}
     renameExp e@IClaferId{_sident = s, _binding = b} = case b of
-      LocalBind _  -> e
-      GlobalBind u -> e{_sident = r s, _binding = GlobalBind (r u)}
-      NoBind       -> e{_sident = r s}
+      LocalBind _    -> e
+      CapturedBind _ -> e
+      GlobalBind u   -> e{_sident = r s, _binding = GlobalBind (r u)}
+      NoBind         -> e{_sident = r s}
     renameExp e = e
     renameType (TClafer hi') = TClafer (map r hi')
     renameType (TMap so' ta') = TMap (renameType so') (renameType ta')

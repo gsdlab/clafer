@@ -638,6 +638,19 @@ initializerClocks = [ "each", "together" ]
 iLet :: String
 iLet = "let"
 
+-- | Internal marker for implicit presence coercion of a set in a Boolean position,
+--   resolved in 'ResolverType' once lexical types (including Boolean @let@ bindings) are known.
+iPresence :: String
+iPresence = "$presence"
+
+-- | Internal marker in Alloy @let@ lowering for an already-captured value expression.
+iValue :: String
+iValue = "$value"
+
+-- | Internal marker in Alloy @let@ lowering for a set comprehension @{ x : domain | body }@.
+iComprehension :: String
+iComprehension = "$comprehension"
+
 propertyKeywords :: [String]
 propertyKeywords =
   [ "never", "sometime", "lonce", "always"

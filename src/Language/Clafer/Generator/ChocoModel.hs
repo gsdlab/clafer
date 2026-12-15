@@ -96,6 +96,7 @@ data CExp
     | CJoinParent CExp
     | CFun String [CExp]          -- ^ a function of the API by its name, e.g., equal
     | CQuant IQuant [CDecl] CExp  -- ^ without declarations, a quantifier over a set, e.g., none(x)
+    | CLet String CExp CExp       -- ^ local evaluated binding, e.g., let v = val in body
 
 data CDecl = CDecl Bool [String] CExp
 
@@ -335,6 +336,8 @@ chocoModel (imodule@IModule{_mDecls}, genv') scopes (minInt, maxInt) decimalDigi
         CQuant quant' (map genDecl decls') (genConstraintPExp body')
         where
             genDecl (IDecl isDisj' locals body'') = CDecl isDisj' locals (genConstraintPExp body'')
+    genConstraintExp (ILet n val body') =
+        CLet n (genConstraintPExp val) (genConstraintPExp body')
 
     genConstraintExp (IFunExp "." [PExp{_exp = IClaferId{_sident = "root"}}, e2]) =
         genConstraintPExp e2
@@ -351,14 +354,16 @@ chocoModel (imodule@IModule{_mDecls}, genv') scopes (minInt, maxInt) decimalDigi
     genConstraintExp (IFunExp "-" [arg1, arg2]) =
         CFun "sub" [genConstraintPExp arg1, genConstraintPExp arg2]
     genConstraintExp (IFunExp "sum" args')
-        | [arg] <- args', PExp{_exp = IFunExp{_exps = [a, PExp{_exp = IClaferId{_sident = "dref"}}]}} <- rewrite arg =
+        | [arg] <- args', PExp{_exp = IFunExp{_op = ".", _exps = [a, PExp{_exp = IClaferId{_sident = "dref"}}]}} <- rewrite arg =
             CFun "sum" [genConstraintPExp a]
         | [arg] <- args' =
-            CFun "sum" [genConstraintPExp arg]
+            CFun "sumRaw" [genConstraintPExp arg]
         | otherwise = error $ "[bug] Choco.genConstraintExp: Unexpected sum argument: " ++ show args'
     genConstraintExp (IFunExp "product" args')
-        | [arg] <- args', PExp{_exp = IFunExp{_exps = [a, PExp{_exp = IClaferId{_sident = "dref"}}]}} <- rewrite arg =
+        | [arg] <- args', PExp{_exp = IFunExp{_op = ".", _exps = [a, PExp{_exp = IClaferId{_sident = "dref"}}]}} <- rewrite arg =
             CFun "product" [genConstraintPExp a]
+        | [arg] <- args' =
+            CFun "productRaw" [genConstraintPExp arg]
         | otherwise = error "Choco: Unexpected product argument."
     genConstraintExp (IFunExp "+" args') =
         CFun (if _iType (head args') == Just TString then "concat" else "add") (map genConstraintPExp args')
@@ -373,6 +378,8 @@ chocoModel (imodule@IModule{_mDecls}, genv') scopes (minInt, maxInt) decimalDigi
     -- noclafer alone, e.g., #noclafer
     genConstraintExp IClaferId{_sident = "noclafer"} = emptyOf Nothing
     genConstraintExp IClaferId{_sident = "this"} = CThis
+    genConstraintExp IClaferId{_sident, _binding = LocalBind _} = CName _sident
+    genConstraintExp IClaferId{_sident, _binding = CapturedBind _} = CName _sident
     genConstraintExp IClaferId{_sident}
         | isJust $ findIClafer uidIClaferMap' _sident = CGlobal _sident
         | otherwise                = CName _sident
