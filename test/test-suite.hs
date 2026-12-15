@@ -33,6 +33,7 @@ import Language.Clafer.Import
 import Language.Clafer.QNameUID
 import Language.Clafer.ClaferArgs (ClaferMode (Clafer))
 import Language.Clafer.Common (richOpSyntax)
+import qualified Language.Clafer.Front.LexClafer as Lex
 import Language.Clafer.Front.AbsClafer (Span (..), noSpan)
 import Language.Clafer.Intermediate.Intclafer
 import Language.ClaferT (CErr (..), ErrPos (..), modifyEnv)
@@ -123,6 +124,33 @@ case_QNamesWholeNames = do
     [ "yellow" ] == getUIDs qNameMaps "light::yellow"  @? "UIDs for `light::yellow`: " ++ show (getUIDs qNameMaps "light::yellow")
     [ "yellow" ] == getUIDs qNameMaps "light__yellow"  @? "UIDs for `light__yellow`: " ++ show (getUIDs qNameMaps "light__yellow")
     Just "yellow" == getLPQName qNameMaps "yellow"  @? "LPQ name of `yellow`: " ++ show (getLPQName qNameMaps "yellow")
+
+-- Unicode is allowed in text, not in identifiers. Keep the token spelling,
+-- including combining characters and supplementary code points, unchanged.
+case_UnicodeTextTokens :: Assertion
+case_UnicodeTextTokens = forM_ ["zażółć", "日本語", "e\x0301", "😀", "\x0100\x07ff\x0800\xffff\x10000\x10ffff"] $ \text ->
+    forM_ [("\"" ++ text ++ "\"", Lex.T_PosString),
+           ("// " ++ text, Lex.T_PosLineComment),
+           ("/* " ++ text ++ " */", Lex.T_PosBlockComment),
+           ("[alloy| " ++ text ++ " |]", Lex.T_PosAlloy),
+           ("[choco| " ++ text ++ " |]", Lex.T_PosChoco)] $ \(source, token) ->
+        Lex.tokens source @?= [Lex.PT (Lex.Pn 0 1 1) (token source)]
+
+case_UnicodeTokenPositions :: Assertion
+case_UnicodeTokenPositions = do
+    let ts = Lex.tokens "\"😀e\x0301\"\tA\n// ż😀\nB"
+    map Lex.tokenLineCol ts @?= [(1, 1), (1, 9), (2, 1), (3, 1)]
+    map Lex.prToken ts @?= ["\"😀e\x0301\"", "A", "// ż😀", "B"]
+
+case_UnicodeModels :: Assertion
+case_UnicodeModels = do
+    forM_ ["A // zażółć 😀\n", "/* ż😀 */\nA\n", "A -> string = \"zażółć 😀\"\n",
+           "[alloy| // ż😀\n |]\nA\n", "[choco| // ż😀\n |]\nA\n",
+           "A -> string = \"ż\\\"😀\\\\\\n\\t\"\n", "café\n"] $ \source ->
+        assertBool ("Rejected Unicode model: " ++ source) (compiledCheck $ compileOneFragment defaultClaferArgs source)
+    forM_ ["ż\n", "A😀\n", "a×b\n", "a÷b\n", "a\x0301\n",
+           "A -> string = \"ż\\q\"\n", "A -> string = \"ż😀", "/* ż😀", "[alloy| ż😀", "[choco| ż😀"] $ \source ->
+        assertBool ("Accepted invalid model: " ++ source) (not $ compiledCheck $ compileOneFragment defaultClaferArgs source)
 
 case_AllClafersGenerics :: Assertion
 case_AllClafersGenerics = do
