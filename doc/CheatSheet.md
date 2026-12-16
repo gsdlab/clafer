@@ -3,6 +3,22 @@
 The cheat sheet is based on the [grammar](https://github.com/gsdlab/clafer/blob/master/src/clafer.cf) and the [generated syntax documentation](https://github.com/gsdlab/clafer/raw/master/doc/clafer.pdf).
 The cheat sheet additionally provides commentary and type information, while sacrificing formality of the grammar.
 
+## Compile and solve with Java (0.6.1)
+
+Use Java 21+ and the `claferc` and `clafersg` launchers with their companion jars. Compile a model, inspect its explicit form, then solve the source directly:
+
+```sh
+claferc model.cfr
+claferc -m clafer model.cfr
+claferc -m clafer --core --record-provenance model.cfr
+clafersg --file model.cfr --repl --prettify
+clafersg --file model.cfr -v
+```
+
+The first three commands produce `model.als`, `model.des.cfr` and `model.core.cfr`, respectively; the core includes source origins. Compilation alone does not prove that a model has instances. In the solution generator, `n` requests another solution and `check` checks assertions; `-v` checks assertions without entering the REPL. No counterexample is a bounded result: record scopes, integer range and, for temporal models, trace length.
+
+`clafersg` uses Choco for ordinary static models and Alloy for temporal models by default; `--backend z3` selects Z3. See Backend Compatibility below for feature differences. It reads `.cfr` directly, so no `-m choco` JavaScript export or Haskell compiler is required for this workflow. Generated JavaScript for an older consumer (`clafer -m choco`) and static Alloy solving with `claferIG` remain explicit legacy workflows with their own dependencies.
+
 ## Predefined sets
 
 ### Sets of primitive values
@@ -264,7 +280,7 @@ Constraints are used for instance generation.
 An assertion is a boolean expression that we are checking whether it is true for all instances of the model.
 A failed assertion means there exists an instance for which the boolean expression is not true.
 An assertion can be nested in a clafer; it then holds for each of its instances.
-To check the assertions of a model, use the command `check` of claferIG or of `clafersg --repl`, `clafersg -v`, or the button Check of ClaferIDE.
+To check the assertions of a model, use `check` in `clafersg --file model.cfr --repl`, `clafersg --file model.cfr -v`, or the button Check of ClaferIDE. The optional legacy `claferIG` also has `check`.
 Each failed assertion gives a counterexample.
 The check is bounded: no counterexample means that the assertion holds within the scopes and the maximum trace length, not in general.
 
@@ -656,7 +672,7 @@ A model can import other models, which are compiled with it as one model (since 
 //# OPTIONS --import=<file>
 ```
 
-or on the command line: `clafer SystemA.cfr --import=design-space.cfr`.
+or on the command line: `claferc SystemA.cfr --import=design-space.cfr`.
 
 * `--import` can be repeated, to import several files. An imported file must be a `.cfr` file.
 * A path is relative to the file that imports it (on the command line, to the current directory). A model and its imports can be URLs (`http://`, `https://`); an import in a model read from a URL is relative to that URL, and it can only import URLs.
