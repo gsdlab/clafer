@@ -1,5 +1,7 @@
 ##### Clafer Version 0.6.1, unreleased
 
+* The cheat sheet starts with Java `claferc` compilation, rich/core inspection, direct `.cfr` solving and bounded assertion checks. Legacy JavaScript export and static Alloy solving remain explicit optional workflows.
+
 * `let v = e in body` binds the value of `e`, evaluated where the `let` is, instead of standing for `e` in `body` ([#134](https://github.com/gsdlab/clafer/pull/134), kbak/clafer-semantics D1/D3, as chocosolver 0.6.1): in a temporal model, a later state keeps the captured value, e.g., `[ let v = x.dref in X (v = 1) ]` compares the target of `x` before the step with 1. This differs from Alloy's `let`, which substitutes, and from 0.5.8 to 0.6.0 ([#114](https://github.com/gsdlab/clafer/issues/114), under 0.5.8).
   * A reference binds its clafer, not its target: with `let v = x`, `v` keeps the instance of `x`, and `v = 1` reads its current target, so `[ let v = x in always v = 1 ]` still follows changes of `x`'s target.
   * The bound expression must be defined, also when `body` does not use it: `!`, `||`, `=>` and `if then else` do not excuse an undefined value, e.g., `1 / 0`, only a quantifier with no instances does. An initializer or anchor with a `let` is therefore guarded by a quantifier in the core, `all x_1 : xs | ...` for `:=`, and `all guard_k : (if g then this else noclafer) | ...` (`if g then 0 else (0 ** 1)` at the top level) for `initially` and `finally`, so that the explicit core keeps the definedness when compiled again.
