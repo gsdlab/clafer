@@ -1,5 +1,7 @@
 ##### Clafer Version 0.6.1, unreleased
 
+* The cheat sheet's Backend Compatibility starts with the solving capabilities of the Alloy, Choco and Z3 backends (static, static with objectives, temporal, temporal with objectives) and which one `clafersg --backend auto` chooses, including Z3 for static models with reals or doubles. It explains the literals of reals and doubles, and how to give a real an exact value without a finite decimal expansion (`[ val * 17 = 54 ]` for 54/17), lists escapes apart from `dref` and `**`, and notes that `claferc`'s default Alloy output does not take decimals, reals or doubles.
+
 * The cheat sheet starts with Java `claferc` compilation, rich/core inspection, direct `.cfr` solving and bounded assertion checks. Legacy JavaScript export and static Alloy solving remain explicit optional workflows.
 
 * `let v = e in body` binds the value of `e`, evaluated where the `let` is, instead of standing for `e` in `body` ([#134](https://github.com/gsdlab/clafer/pull/134), kbak/clafer-semantics D1/D3, as chocosolver 0.6.1): in a temporal model, a later state keeps the captured value, e.g., `[ let v = x.dref in X (v = 1) ]` compares the target of `x` before the step with 1. This differs from Alloy's `let`, which substitutes, and from 0.5.8 to 0.6.0 ([#114](https://github.com/gsdlab/clafer/issues/114), under 0.5.8).
