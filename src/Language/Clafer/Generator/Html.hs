@@ -35,6 +35,7 @@ module Language.Clafer.Generator.Html
   , printPreComment
   , printStandaloneComment
   , printInlineComment
+  , printEscape
   , highlightErrors
   , highlightErrorsIn
   , printFileHeader
@@ -46,6 +47,7 @@ import Language.Clafer.Front.LayoutResolver(revertLayout)
 import Language.Clafer.Intermediate.Tracing
 import Language.Clafer.Intermediate.Intclafer
 import Language.Clafer.Import (ModelFile, modelPosition, fileStarts)
+import Language.Clafer.Comments (isEscape)
 
 import Data.List (find, intercalate, genericSplitAt, nub)
 import qualified Data.Map as Map
@@ -60,6 +62,7 @@ printPreComment (Span (Pos r _) _) (c@((Span (Pos r' _) _), _):cs)
   | otherwise  = (c:cs, "")
     where findAll _ ([],comments) = ([],comments)
           findAll row ((c'@((Span (Pos row' col') _), comment):cs'), comments)
+            | row > row' && isEscape comment = findAll row (cs', comments ++ printEscape comment ++ "\n")
             | row > row' = case take 3 comment of
                 ['/', '/', '#'] -> findAll row (cs', comments ++ printHtmlComment (trim (drop 2 comment)) ++ "\n")
                 ['/', '/', _]   -> if col' == 1
@@ -71,6 +74,7 @@ printPreComment (Span (Pos r _) _) (c@((Span (Pos r' _) _), _):cs)
 printComment :: Span -> [(Span, String)] -> ([(Span, String)], String)
 printComment _ [] = ([],[])
 printComment (Span (Pos row _) _) (c@(Span (Pos row' col') _, comment):cs)
+  | row == row' && isEscape comment = (cs, printEscape comment ++ "\n")
   | row == row' = case take 3 comment of
         ['/', '/', '#'] -> (cs, printHtmlComment (trim' (drop 2 comment)) ++ "\n")
         ['/', '/', _]   -> if col' == 1
@@ -88,6 +92,11 @@ printStandaloneComment comment = "<div class=\"standalonecomment\">" ++ replaceN
     replaceNLwithBR    ('\n':cs) = "<br>\n" ++ replaceNLwithBR cs
     replaceNLwithBR    (c:cs)    = c : replaceNLwithBR cs
 
+
+-- | An escape, e.g., [alloy| ... |], as written: its kind, its text with its own lines and
+-- indentation, and its end.
+printEscape :: String -> String
+printEscape escape = "<pre class=\"escape\">" ++ escapeHtml escape ++ "</pre>"
 
 printInlineComment :: String -> String
 printInlineComment comment = "<span class=\"inlinecomment\">" ++ escapeHtml comment ++ "</span>"

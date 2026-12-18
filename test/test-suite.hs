@@ -179,6 +179,26 @@ case_HtmlCommentsEscaped = do
     not ("<b>" `isInfixOf` html || "<i>" `isInfixOf` html) @? "Markup from a comment is in the HTML\n" ++ html
     ("<!-- # note - - with - -> /-->" `isInfixOf` html) @? "The //# comment contains \"--\"\n" ++ html
 
+-- an escape and a comment-like line in an escape, which is not a comment (gsdlab/claferwiki#15)
+escapesModel :: String
+escapesModel = "A ?\n[alloy|\nfact {\n    some r_A // <one>\n}\n|]\nB\n    [choco|x & y|]\n"
+
+htmlOf :: Bool -> String -> String
+htmlOf comments' model = outputCode $ fromJust $ Map.lookup Html $ fromRight $
+    compileOneFragment defaultClaferArgs{mode = [Html], add_comments = comments'} model
+
+case_HtmlEscapes :: Assertion
+case_HtmlEscapes = forM_ [False, True] $ \comments' -> do
+    let html = htmlOf comments' escapesModel
+    ("<pre class=\"escape\">[alloy|\nfact {\n    some r_A // &lt;one&gt;\n}\n|]</pre>\n" `isInfixOf` html) @? "The Alloy escape is not shown as written\n" ++ html
+    ("<pre class=\"escape\">[choco|x &amp; y|]</pre>\n" `isInfixOf` html) @? "The nested Choco escape is not shown\n" ++ html
+    not ("inlinecomment" `isInfixOf` html) @? "A line of an escape is shown as a comment\n" ++ html
+    (isInfixOf "<pre class=\"escape\">[alloy|" html && isInfixOf "B</span>" (snd $ breakOn "|]</pre>" html)) @? "The escape is not between A and B\n" ++ html
+  where
+    breakOn needle haystack = case [ i | i <- [0 .. length haystack - length needle], needle `isPrefixOf` drop i haystack ] of
+      (i:_) -> splitAt i haystack
+      [] -> (haystack, "")
+
 {-
 Clafer names may contain apostrophes, but the UIDs are identifiers, in Clafer and in
 the Alloy and Choco (JavaScript) outputs: an apostrophe becomes "_prime". same'

@@ -20,7 +20,7 @@
  SOFTWARE.
 -}
 
-module Language.Clafer.Comments(getOptions, getFragments, getStats, getGraph, getComments) where
+module Language.Clafer.Comments(getOptions, getFragments, getStats, getGraph, getComments, isEscape) where
 
 import Data.Maybe (fromMaybe)
 import Data.List (stripPrefix)
@@ -59,14 +59,34 @@ getGraph' ("//# SUMMARY":xs) ln = ln:getGraph' xs (ln + 1)
 getGraph' ("//# GRAPH":xs)   ln = ln:getGraph' xs (ln + 1)
 getGraph' (_:xs) ln = getGraph' xs $ ln + 1
 
+-- | The comments and the escapes ([alloy| ... |] and [choco| ... |]) of the model, in the order
+--   of the text, each with its span; the text of an escape is not searched for comments.
 getComments :: InputModel -> [(Span, String)]
 getComments input = getComments' input 1 1
 getComments' :: String -> Integer -> Integer -> [(Span, String)]
 getComments' []           _   _     = []
 getComments' ('/':'/':xs) row col  = readLine ('/':'/':xs) (Pos row col)
 getComments' ('/':'*':xs) row col  = readBlock ('/':'*':xs) (Pos row col)
+getComments' xs@('[':_)   row col
+  | isEscape xs                    = readEscape xs (Pos row col)
 getComments' ('\n':xs)    row _    = getComments' xs (row + 1) 1
 getComments' (_:xs)       row col  = getComments' xs row $ col + 1
+
+-- | Whether the text is, or starts with, an escape: [alloy| ... |] or [choco| ... |].
+isEscape :: String -> Bool
+isEscape xs = take 7 xs `elem` ["[alloy|", "[choco|"]
+
+-- | An escape, up to the first |], as the lexer reads it.
+readEscape :: String -> Pos -> [(Span, String)]
+readEscape xs start@(Pos row col) = (Span start end, escape) : getComments' rest row' col'
+  where
+    (escape, rest) = upTo (drop 7 xs) (take 7 xs)
+    upTo ('|':']':ys) acc = (acc ++ "|]", ys)
+    upTo (y:ys)       acc = upTo ys (acc ++ [y])
+    upTo []           acc = (acc, [])
+    row' = row + toInteger (length (filter (== '\n') escape))
+    col' = if row' == row then col + toInteger (length escape) else toInteger (length (takeWhile (/= '\n') (reverse escape))) + 1
+    end = Pos row' col'
 
 readLine :: String -> Pos -> [(Span, String)]
 readLine    [] _                   = []

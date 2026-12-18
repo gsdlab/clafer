@@ -10,6 +10,7 @@
         font-family: Pragmata, Menlo, 'DejaVu LGC Sans Mono', 'DejaVu Sans Mono', Consolas, 'Everson Mono', 'Lucida Console', 'Andale Mono', 'Nimbus Mono L', 'Liberation Mono', FreeMono, 'Osaka Monospaced', Courier, 'New Courier', monospace; }
 .standalonecomment { color: green; font-style:italic }
 .inlinecomment { color: green; padding-left:20px; font-style:italic }
+.escape { margin: 0; font-family: inherit; color: purple }
 .error{background-color: yellow; color: red }
 .deprecated{color: orange }
 .indent{padding-left:20px}
@@ -56,6 +57,22 @@ a[href$='Ambiguous name'] {color: yellow}
 
 <div>
 <span class="keyword">assert [</span> <span class="keyword">no</span> <a href="#Dave"><span class="reference">Dave</span></a>.<a href="#spouse"><span class="reference">spouse</span></a> <span class="keyword">]</span></div>
+
+<pre class="escape">[alloy|
+open util/relation
+
+fact {
+symmetric[r_spouse . spouse_ref]
+irreflexive[r_spouse . spouse_ref]
+}
+|]</pre>
+<br>
+
+<pre class="escape">[choco|
+//symmetric[r_spouse . spouse_ref]
+//irreflexive[r_spouse . spouse_ref]
+|]</pre>
+<br>
 
 </body>
 </html>
