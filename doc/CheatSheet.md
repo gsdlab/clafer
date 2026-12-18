@@ -411,6 +411,12 @@ Overloaded comparisons (can be sets of instances or primitive values):
 
 There is no `real` literal: an integer or a decimal literal is a real where a real is expected, and a double literal (with an exponent) is a double.
 An operation keeps the kind of its operands, so it is exact only with a real operand: `2 / 3` is `0` (integers), `2.0 / 3` is `0.67` with 2 decimal digits, and `x / 3` with `x -> real` is exact.
+To give a real a value that has no finite decimal expansion, e.g., 54/17, constrain a product instead of writing a division: `[ val = 54/17 ]` gives `3`, and `[ val = 54.0/17 ]` gives `3.2` (1 decimal digit), but
+```
+val -> real
+[ val * 17 = 54 ]       // val -> 54/17
+```
+Exact rational values, e.g., `val -> 54/17`, are proposed in [#138](https://github.com/gsdlab/clafer/issues/138).
 
 `<numeric expression>`:
 ```
