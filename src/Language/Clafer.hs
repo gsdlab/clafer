@@ -542,7 +542,8 @@ generateHtml env =
       let
           cargs = args env
           irMap = irModuleTrace env
-          comments = if add_comments cargs then getComments $ unlines $ modelFrags env else [];
+          -- the escapes, which are a part of the model, and the comments if they are added
+          comments = filter (\(_, c) -> add_comments cargs || isEscape c) $ getComments $ unlines $ modelFrags env;
           -- the fragment markers and the names of the files, where they start
           markers = sortOn fst $ map (\frg -> (frg, fragmentMarker)) (frags env)
                                  ++ [ (Pos line' 1, printFileHeader path) | (line', path) <- fileStarts (inputFiles env) ]

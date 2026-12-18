@@ -10,6 +10,7 @@
         font-family: Pragmata, Menlo, 'DejaVu LGC Sans Mono', 'DejaVu Sans Mono', Consolas, 'Everson Mono', 'Lucida Console', 'Andale Mono', 'Nimbus Mono L', 'Liberation Mono', FreeMono, 'Osaka Monospaced', Courier, 'New Courier', monospace; }
 .standalonecomment { color: green; font-style:italic }
 .inlinecomment { color: green; padding-left:20px; font-style:italic }
+.escape { margin: 0; font-family: inherit; color: purple }
 .error{background-color: yellow; color: red }
 .deprecated{color: orange }
 .indent{padding-left:20px}
@@ -23,6 +24,11 @@ a[href$='Ambiguous name'] {color: yellow}
 
 <div>
 <span class="claferDecl" id="greeting">greeting</span><span class="keyword"> -> </span><a href="#string"><span class="reference">string</span></a> ? = "zażółć 😀"</div>
+
+<pre class="escape">[alloy|
+// zażółć 😀
+|]</pre>
+<br>
 
 </body>
 </html>
