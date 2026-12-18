@@ -3,21 +3,33 @@
 The cheat sheet is based on the [grammar](https://github.com/gsdlab/clafer/blob/master/src/clafer.cf) and the [generated syntax documentation](https://github.com/gsdlab/clafer/raw/master/doc/clafer.pdf).
 The cheat sheet additionally provides commentary and type information, while sacrificing formality of the grammar.
 
-## Compile and solve with Java (0.6.1)
+## Compile and solve (implementation in Java) (0.6.1)
 
 Use Java 21+ and the `claferc` and `clafersg` launchers with their companion jars. Compile a model, inspect its explicit form, then solve the source directly:
 
 ```sh
-claferc model.cfr
-claferc -m clafer model.cfr
-claferc -m clafer --core --record-provenance model.cfr
-clafersg --file model.cfr --repl --prettify
+claferc model.cfr                                        # produces model.als
+claferc -m clafer model.cfr                              # produces model.des.cfr (rich explicit syntax)
+claferc -m clafer --core --record-provenance model.cfr   # produces model.core.cfr (core explicit syntax)
+clafersg --file model.cfr --repl --prettify              # starts a solution generator using automatically selected backend (Alloy, Choco, or Z3)
 clafersg --file model.cfr -v
 ```
 
-The first three commands produce `model.als`, `model.des.cfr` and `model.core.cfr`, respectively (Alloy has no decimals, reals or doubles, so for a model with them, choose another mode, e.g., `-m html` or `-m clafer`, instead of the default `-m alloy`); the core includes source origins. Compilation alone does not prove that a model has instances. In the solution generator, `n` requests another solution and `check` checks assertions; `-v` checks assertions without entering the REPL. No counterexample is a bounded result: record scopes, integer range and, for temporal models, trace length.
+Alloy has no decimals, reals or doubles, so for a model with them, choose another mode of `claferc`, e.g., `-m html` or `-m clafer`, instead of the default `-m alloy`.
+The core explicit syntax model includes source origins.
+Compilation alone does not prove that a model has instances.
+In the solution generator, `n` requests another solution and `check` checks assertions; `-v` checks assertions without entering the REPL.
+No counterexample is a bounded result: record scopes, integer range and, for temporal models, trace length.
 
-By default (`--backend auto`), `clafersg` chooses the backend: Choco for static models, Z3 for static models with `real` or `double` values, and Alloy for temporal models; it also falls back to Z3 when Choco cannot represent a model's integer bounds. `--backend choco`, `--backend alloy` and `--backend z3` select a backend. See Backend Compatibility below for what each backend solves and the language features it supports. It reads `.cfr` directly, so no `-m choco` JavaScript export or Haskell compiler is required for this workflow. Generated JavaScript for an older consumer (`clafer -m choco`) and static Alloy solving with `claferIG` remain explicit legacy workflows with their own dependencies.
+By default (`--backend auto`), `clafersg` chooses the backend: Choco for static models, Z3 for static models with `real` or `double` values, and Alloy for temporal models;
+it also falls back to Z3 when Choco cannot represent a model's integer bounds.
+`--backend choco`, `--backend alloy` and `--backend z3` select a backend.
+See Backend Compatibility below for what each backend solves and the language features it supports.
+
+## Compile and solve (implementation in Haskell)
+
+Legacy workflows using the compiler `clafer` and instance generator `claferIG` implemented in Haskell remain available.
+The implementation in Java achieved [feature parity](https://github.com/gsdlab/chocosolver/issues/117).
 
 ## Predefined sets
 
@@ -48,6 +60,12 @@ string
 
 ```
 clafer
+```
+
+### Empty set
+
+```
+noclafer
 ```
 
 ## Declarations of model elements
