@@ -31,7 +31,7 @@ $friend.refToUnique($Person);
 $onlyAlice.refToUnique($Person);
 $exceptElla.refToUnique($Person);
 Constraint(implies(some(global($numberOne)), equal(joinRef(global($numberOne)), constant(1))));
-Constraint(implies(some(global($alice)), equal(joinRef(global($alice)), constant("\"Alice\""))));
+Constraint(implies(some(global($alice)), equal(joinRef(global($alice)), constant("Alice"))));
 $likertScaleVal.addConstraint(or(or(or(or(equal(joinRef($this()), constant(1)), equal(joinRef($this()), constant(2))), equal(joinRef($this()), constant(3))), equal(joinRef($this()), constant(4))), equal(joinRef($this()), constant(5))));
 $nonZero.addConstraint(not(equal(joinRef($this()), constant(0))));
 $Alice.addConstraint(equal(joinRef(join($this(), $likes)), global($Ella)));

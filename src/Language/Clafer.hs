@@ -132,6 +132,7 @@ import           Language.Clafer.Generator.Explicit
 import           Language.Clafer.Generator.Graph
 import           Language.Clafer.Generator.Html
 import           Language.Clafer.Generator.Stats
+import           Language.Clafer.IO (readFileUtf8, writeFileUtf8)
 import           Language.Clafer.Import
 import           Language.Clafer.Intermediate.Desugarer
 import           Language.Clafer.Intermediate.Intclafer
@@ -209,7 +210,7 @@ runCompiler    mURL         args'         modelFiles =
                      (if (self_contained args'')
                       then "\n</pre>\n</html>"
                       else "")
-       liftIO $ if console_output args'' then putStrLn result else writeFile f result
+       liftIO $ if console_output args'' then putStrLn result else writeFileUtf8 f result
 
   handleErrs = mapM_ handleErr
 
@@ -254,15 +255,15 @@ save args'=
             else return result
       let f = dropExtension $ file args'
       let f' = f ++ "." ++ if extension == "tmp.als" then "als" else extension
-      liftIO $ if console_output args' then putStrLn (outputCode result') else writeFile f' (outputCode result')
-      liftIO $ when (alloy_mapping args') $ writeFile (f ++ ".map") $ show (mappingToAlloy result')
+      liftIO $ if console_output args' then putStrLn (outputCode result') else writeFileUtf8 f' (outputCode result')
+      liftIO $ when (alloy_mapping args') $ writeFileUtf8 (f ++ ".map") $ show (mappingToAlloy result')
       let
         qNameMaps :: QNameMaps
         qNameMaps = deriveQNameMaps iModule'
-      liftIO $ when (meta_data args') $ writeFile (f ++ ".cfr-map") $ generateJSONnameUIDMap qNameMaps
-      liftIO $ when (meta_data args' && inScopeModes) $ writeFile (f ++ ".cfr-scope") $ generateJSONScopes qNameMaps $ getScopesList resultsMap'
+      liftIO $ when (meta_data args') $ writeFileUtf8 (f ++ ".cfr-map") $ generateJSONnameUIDMap qNameMaps
+      liftIO $ when (meta_data args' && inScopeModes) $ writeFileUtf8 (f ++ ".cfr-scope") $ generateJSONScopes qNameMaps $ getScopesList resultsMap'
       -- the explicit form's scope file: every scope chocosolver solves it with
-      liftIO $ when (meta_data args' && extension `elem` ["des.cfr", "core.cfr"]) $ writeFile (f ++ "." ++ extension ++ "-scope") $
+      liftIO $ when (meta_data args' && extension `elem` ["des.cfr", "core.cfr"]) $ writeFileUtf8 (f ++ "." ++ extension ++ "-scope") $
         snd $ genExplicitModule False (const "") (iModule', genv') scopesList (minint args', maxint args') (decimal_digits args') Nothing
       return f'
     saveResult _ _ NoCompilerResult { reason } = do
@@ -335,7 +336,7 @@ originPosition files (Pos l c) = let (path, l') = modelPosition files l in (if n
 validateClafer :: Bool -> FilePath -> IO [String]
 validateClafer core' fo = do
   clafer' <- getExecutablePath
-  explicit <- readFile fo
+  explicit <- readFileUtf8 fo
   (code, out, err) <- readProcessWithExitCode clafer' (["-s", "-m", "clafer", "-o", fo] ++ [ "--core" | core' ]) ""
   case code of
     -- the console output ends with one more newline
@@ -541,7 +542,8 @@ generateHtml env =
       let
           cargs = args env
           irMap = irModuleTrace env
-          comments = if add_comments cargs then getComments $ unlines $ modelFrags env else [];
+          -- the escapes, which are a part of the model, and the comments if they are added
+          comments = filter (\(_, c) -> add_comments cargs || isEscape c) $ getComments $ unlines $ modelFrags env;
           -- the fragment markers and the names of the files, where they start
           markers = sortOn fst $ map (\frg -> (frg, fragmentMarker)) (frags env)
                                  ++ [ (Pos line' 1, printFileHeader path) | (line', path) <- fileStarts (inputFiles env) ]

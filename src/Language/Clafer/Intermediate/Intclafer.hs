@@ -257,6 +257,7 @@ data PExp
 {-type ClaferBinding = Maybe UID-}
 data ClaferBinding = GlobalBind UID
   | LocalBind CName
+  | CapturedBind CName
   | NoBind
   deriving (Eq,Ord,Show,Data,Generic,ToJSON)
 
@@ -267,6 +268,12 @@ data IExp
     { _quant :: IQuant
     , _oDecls :: [IDecl]
     , _bpexp :: PExp
+    }
+    -- | local evaluated binding, e.g., let v = e in body
+  | ILet
+    { _letName :: CName
+    , _letValue :: PExp
+    , _letBody :: PExp
     }
     -- | expression with a
     --   unary function, e.g., -1
@@ -405,6 +412,8 @@ iMap f (IRClafer (IClafer p a grc i u pu (Just s) r c goc elems o)) =
   f $ IRClafer $ IClafer p a (unWrapIGCard $ iMap f $ IRIGCard grc) i u pu (Just $ unWrapPExp $ iMap f $ IRPExp s) (unWrapIReference $ iMap f $ IRIReference r) c goc (map (unWrapIElement . iMap f . IRIElement) elems) o
 iMap f (IRIExp (IDeclPExp q decs p)) =
   f $ IRIExp $ IDeclPExp (unWrapIQuant $ iMap f $ IRIQuant q) (map (unWrapIDecl . iMap f . IRIDecl) decs) $ unWrapPExp $ iMap f $ IRPExp p
+iMap f (IRIExp (ILet n val body')) =
+  f $ IRIExp $ ILet n (unWrapPExp $ iMap f $ IRPExp val) (unWrapPExp $ iMap f $ IRPExp body')
 iMap f (IRIExp (IFunExp o pexps)) =
   f $ IRIExp $ IFunExp o $ map (unWrapPExp . iMap f . IRPExp) pexps
 iMap f (IRPExp (PExp (Just iType') pID p iExp)) =
@@ -431,6 +440,8 @@ iFoldMap f i@(IRClafer (IClafer _ _ grc _ _ _ (Just s) r _ _ elems _)) =
   f i `mappend` (iFoldMap f $ IRPExp s) `mappend` (iFoldMap f $ IRIReference r) `mappend` (iFoldMap f $ IRIGCard grc) `mappend` foldMap (iFoldMap f . IRIElement) elems
 iFoldMap f i@(IRIExp (IDeclPExp q decs p)) =
   f i `mappend` (iFoldMap f $ IRIQuant q) `mappend` (iFoldMap f $ IRPExp p) `mappend` foldMap (iFoldMap f . IRIDecl) decs
+iFoldMap f i@(IRIExp (ILet _ val body')) =
+  f i `mappend` (iFoldMap f $ IRPExp val) `mappend` (iFoldMap f $ IRPExp body')
 iFoldMap f i@(IRIExp (IFunExp _ pexps)) =
   f i `mappend` foldMap (iFoldMap f . IRPExp) pexps
 iFoldMap f i@(IRPExp (PExp (Just iType') _ _ iExp)) =
@@ -496,6 +507,14 @@ makeLenses ''IGCard
 makeLenses ''PExp
 makeLenses ''IExp
 makeLenses ''IDecl
+
+-- | Whether an expression contains any @ILet@ binding.
+hasLet :: PExp -> Bool
+hasLet PExp{_exp = e} = case e of
+  ILet{}           -> True
+  IFunExp _ args   -> any hasLet args
+  IDeclPExp _ ds b -> any (hasLet . _body) ds || hasLet b
+  _                -> False
 
 -- | Datatype used for JSON output. See Language.Clafer.gatherObjectivesAndAttributes
 data ObjectivesAndAttributes

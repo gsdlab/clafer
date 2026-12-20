@@ -79,6 +79,7 @@ import System.FilePath (isAbsolute, normalise, splitDirectories, takeDirectory, 
 import qualified System.IO as IO
 import System.IO.Error (ioeGetErrorString)
 
+import Language.Clafer.IO (readFileUtf8)
 import Language.Clafer.ClaferArgs
 import Language.Clafer.SplitJoin (splitArgs)
 
@@ -134,7 +135,9 @@ readModel args' = do
         -- the location of the model for its imports: where its text is, or --import-base
         baseLocation = if null (import_base args') then rootLocation else location (import_base args')
         fetch = readLocation (public_imports args') manager
-    text <- withNewline <$> if null root then liftIO getContents else fetch False "" rootLocation
+    text <- withNewline <$> if null root
+      then liftIO $ IO.hSetEncoding IO.stdin IO.utf8 >> getContents
+      else fetch False "" rootLocation
     rootOptions <- liftEither $ either (Left . inFile rootName) Right $ fileOptions text
     rootImports <- liftEither $ either (Left . inFile rootName) Right $ mapM (importLocation baseLocation) (imports rootOptions)
     rootKey <- if null root then return [] else (:[]) <$> key baseLocation
@@ -210,9 +213,7 @@ readLocation :: Bool -> IORef (Maybe Manager) -> Bool -> String -> Location -> E
 readLocation _ _ _ importer (Local path) = do
   exists <- liftIO $ doesFileExist path
   unless exists $ throwError $ inFile importer $ "the file " ++ path ++ " does not exist"
-  liftIO $ IO.withFile path IO.ReadMode $ \h -> do
-    s <- IO.hGetContents h
-    length s `seq` return s
+  liftIO $ readFileUtf8 path
 readLocation public managerRef isImport importer loc@(Remote uri) = do
   manager <- liftIO $ readIORef managerRef >>= maybe (newManager' >>= \m -> writeIORef managerRef (Just m) >> return m) return
   result <- liftIO $ try $ do

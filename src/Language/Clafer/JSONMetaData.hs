@@ -42,6 +42,7 @@ import qualified Data.Text as T
 import System.FilePath
 import System.Directory
 
+import Language.Clafer.IO (readFileUtf8, writeFileUtf8)
 import Language.Clafer.QNameUID
 
 -- | Generate a JSON list of triples containing a fully-qualified-, least-partially-qualified name, and unique id.
@@ -113,7 +114,7 @@ writeCfrScopeFile :: [ (UID, Integer) ] -> QNameMaps -> FilePath        -> IO ()
 writeCfrScopeFile    uidScopes             qNameMaps    modelName = do
     let
         scopesInJSON = generateJSONScopes qNameMaps uidScopes
-    writeFile (replaceExtension modelName ".cfr-scope") scopesInJSON
+    writeFileUtf8 (replaceExtension modelName ".cfr-scope") scopesInJSON
 
 -- | Read a .cfr-scope file
 readCfrScopeFile :: QNameMaps -> FilePath        -> IO (Maybe [ (UID, Integer) ])
@@ -123,6 +124,6 @@ readCfrScopeFile    qNameMaps    modelName = do
     exists <- doesFileExist cfrScopeFileName
     if exists
     then do
-        scopesInJSON <- readFile cfrScopeFileName
+        scopesInJSON <- readFileUtf8 cfrScopeFileName
         return $ Just $ parseJSONScopes qNameMaps scopesInJSON
     else return Nothing

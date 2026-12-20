@@ -219,10 +219,10 @@ This is [gsdlab/clafer#82](https://github.com/gsdlab/clafer/issues/82), which wa
 **Tools:**
 
 - **Types:** `integer` (`int`), `string`, `decimal` (0.5.5), `double` and `real`. Integers are decimals, and decimals and doubles are reals. A decimal and a double do not mix, because most decimals are not doubles.
-- **Decimals:** they have a fixed number of fractional digits, the model's scale: the most fractional digits of its literals as written, or `--decimal-digits`. `decimal * decimal` and divisions with a decimal round half away from zero, and a division of integers stays an integer division. Only the Choco backend supports decimals.
-- **Unsupported types:** no backend supports `double` or `real`.
+- **Decimals:** they have a fixed number of fractional digits, the model's scale: the most fractional digits of its literals as written, or `--decimal-digits`. `decimal * decimal` and divisions with a decimal round half away from zero, and a division of integers stays an integer division. The Choco backend and, since 0.6.1, the Z3 backend (`clafersg --backend z3`) support decimals.
+- **`double` and `real`:** only the Z3 backend (0.6.1) supports them: `real` exactly, `double` as IEEE 754 binary64.
 - **Arithmetic:** also `*`, `/`, `%`, `sum`, `product`, `min`, `max` and `#`. The operands of `+` and `-` need not have the same type, unlike the paper's rule `Exp1 :: τ, Exp2 :: τ`: an integer and a decimal give a decimal.
-- **Bounded integers:** the backends bound integers. Alloy uses a bit width, and its integers wrap around. Choco uses the range `--minint`..`--maxint` (0.5.3, also in `//# OPTIONS`).
+- **Bounded integers:** Alloy and Choco bound integers. Alloy uses a bit width, and its integers wrap around. Choco uses the range `--minint`..`--maxint` (0.5.3, also in `//# OPTIONS`). The Z3 backend (0.6.1) has unbounded integers, unless `--minint` or `--maxint` bounds them.
 
 ## S12. Assertions (extension)
 

@@ -44,7 +44,7 @@ data SEnv
   , context :: Maybe IClafer             -- context of a constraint
   , subClafers :: [(IClafer, [IClafer])] -- descendans (BFS)
   , ancClafers :: [(IClafer, [IClafer])] -- ancesors (BFS)
-  , bindings :: [([String], [IClafer])]  -- local names
+  , bindings :: [([String], [IClafer], Bool)]  -- local names (True = let-captured)
   , resPath :: [IClafer]                 -- path to the current clafer
   , genv :: GEnv                         -- (constant)
   , aClafers :: [(IClafer, [IClafer])]   -- (constant) abstract clafers (BFS)
@@ -57,7 +57,8 @@ data SEnv
 data HowResolved
   = Special     -- ^ "this", "parent", "dref", "root", "clafer", "children" and "noclafer"
   | TypeSpecial -- ^ primitive type: "integer", "string"
-  | Binding     -- ^ local variable (in constraints)
+  | Binding     -- ^ local variable (in quantifiers)
+  | CapturedBinding -- ^ local let-bound variable
   | Subclafers  -- ^ clafer's descendant
   | Reference   -- ^ resolved by a reference
   | TargetChild -- ^ child of the target of the reference clafer (the context)
@@ -156,6 +157,12 @@ resolvePExp    env     pexp@PExp{_exp=x} = case x of
     exp' <- IDeclPExp quant' <$> decls'' <*> resolvePExp env' pexp2
     return pexp{_exp=exp'}
 
+  ILet n val body' -> do
+    (val', path) <- resolveLetVal env val
+    let env' = env { bindings = ([n], path, True) : bindings env }
+    body'' <- resolvePExp env' body'
+    return pexp{_exp = ILet n val' body''}
+
   IFunExp "." _ -> fst <$> resolveNav env pexp True
   IFunExp op' exps' -> do
                          exp' <- IFunExp op' <$> mapM (resolvePExp env) exps'
@@ -174,8 +181,49 @@ processDecl :: MonadState SEnv m => IDecl -> m (Resolve IDecl)
 processDecl decl = runExceptT $ do
   env <- lift get
   (body', path) <- liftError $ resolveNav env (_body decl) True
-  lift $ modify (\e -> e { bindings = (_decls decl, path) : bindings e })
+  lift $ modify (\e -> e { bindings = (_decls decl, path, False) : bindings e })
   return $ decl {_body = body'}
+
+-- | Resolves a @let@ right-hand side or set expression, returning the resolved expression and
+--   the clafer navigation path (if the expression denotes instances of a clafer) so that uses
+--   of the bound name can still navigate to its children, parent or reference targets.
+resolveLetVal :: SEnv -> PExp -> Resolve (PExp, [IClafer])
+resolveLetVal env pexp0@PExp{_exp = x} = case x of
+  ILet n val body' -> do
+    (val', path) <- resolveLetVal env val
+    let env' = env { bindings = ([n], path, True) : bindings env }
+    (body'', path2) <- resolveLetVal env' body'
+    return (pexp0{_exp = ILet n val' body''}, path2)
+  IFunExp "." _ -> resolveNav env pexp0 True
+  IClaferId{} -> resolveNav env pexp0 True
+  IFunExp op' [l, r] | op' `elem` [iUnion, iIntersection, iDifference] -> do
+    (l', pathL) <- resolveLetVal env l
+    (r', pathR) <- resolveLetVal env r
+    let path'
+          | op' == iDifference   = pathL
+          | op' == iIntersection = if null pathR then pathL else pathR
+          | otherwise            = commonPath env pathL pathR
+    return (pexp0{_exp = IFunExp op' [l', r']}, path')
+  IFunExp op' [c, t, e] | op' == iIfThenElse -> do
+    c' <- resolvePExp env c
+    (t', pathT) <- resolveLetVal env t
+    (e', pathE) <- resolveLetVal env e
+    return (pexp0{_exp = IFunExp op' [c', t', e']}, commonPath env pathT pathE)
+  _ -> do
+    pexp' <- resolvePExp env pexp0
+    return (pexp', [])
+
+commonPath :: SEnv -> [IClafer] -> [IClafer] -> [IClafer]
+commonPath _ [] p2 = p2
+commonPath _ p1 [] = p1
+commonPath env p1@(c1 : _) (c2 : _)
+  | _uid c1 == _uid c2 = p1
+  | otherwise = case find (`elem` supers c2) (supers c1) of
+      Just s | _uid s `notElem` [rootIdent, baseClafer] -> [s]
+      _ -> []
+  where
+  uidMap = uidClaferMap $ genv env
+  supers c = findHierarchy getSuper uidMap c
 
 resolveNav :: SEnv -> PExp                         -> Bool   -> Resolve (PExp, [IClafer])
 resolveNav    env     pexp0@PExp{_inPos=pos', _exp=x} isFirst =
@@ -208,10 +256,24 @@ resolveNav    env     pexp0@PExp{_inPos=pos', _exp=x} isFirst =
     -- which ResolverRoot writes for a split constraint (#112) and an explicit model keeps: the
     -- set is in the right operand of `**` and in the left of `--`, whose path the navigation
     -- continues from
-    IFunExp op' [l, r] | op' == iIntersection || op' == iDifference -> do
-      (l', pathL) <- resolveNav env l True
-      (r', pathR) <- resolveNav env r True
-      return (pexp0{_exp = IFunExp op' [l', r']}, if op' == iIntersection then pathR else pathL)
+    IFunExp op' [l, r] | op' `elem` [iUnion, iIntersection, iDifference] -> do
+      (l', pathL) <- resolveLetVal env l
+      (r', pathR) <- resolveLetVal env r
+      let path'
+            | op' == iDifference   = pathL
+            | op' == iIntersection = if null pathR then pathL else pathR
+            | otherwise            = commonPath env pathL pathR
+      return (pexp0{_exp = IFunExp op' [l', r']}, path')
+    IFunExp op' [c, t, e] | op' == iIfThenElse -> do
+      c' <- resolvePExp env c
+      (t', pathT) <- resolveLetVal env t
+      (e', pathE) <- resolveLetVal env e
+      return (pexp0{_exp = IFunExp op' [c', t', e']}, commonPath env pathT pathE)
+    ILet n val body' -> do
+      (val', path) <- resolveLetVal env val
+      let env' = env { bindings = ([n], path, True) : bindings env }
+      (body'', path2) <- resolveNav env' body' True
+      return (pexp0{_exp = ILet n val' body''}, path2)
     IClaferId _ "root" _ _ -> return (pexp0, [])
     IClaferId _ "noclafer" _ _ -> return (pexp0{_exp = noClaferIExp}, [])
     -- clafer as a value, the union of all clafers, which ResolverRoot writes out
@@ -273,6 +335,7 @@ derefPath env id' path
 mkPath :: Span -> SEnv -> (HowResolved, String, [IClafer]) -> (IExp, [IClafer])
 mkPath    pos'    env     (howResolved, id',    path)       = case howResolved of
   Binding -> (IClaferId "" id' True (LocalBind id'), path)
+  CapturedBinding -> (IClaferId "" id' True (CapturedBind id'), path)
   Special -> (specIExp id', path)
   TypeSpecial -> (IClaferId "" id' True (GlobalBind id'), path)
   Subclafers -> (toNav $ tail $ reverse $ map toTuple path, path)
@@ -378,8 +441,8 @@ resolveSpecial env id'
 
 -- checks if ident is bound locally
 resolveBind :: SEnv -> String -> Resolve (Maybe (HowResolved, String, [IClafer]))
-resolveBind env id' = return $ find (\bs -> id' `elem` fst bs) (bindings env) >>=
-  (\x -> Just (Binding, id', snd x))
+resolveBind env id' = return $ find (\(ns, _, _) -> id' `elem` ns) (bindings env) >>=
+  (\(_, path, isCap) -> Just (if isCap then CapturedBinding else Binding, id', path))
 
 
 -- searches for a name in all subclafers (BFS)

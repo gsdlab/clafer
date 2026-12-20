@@ -24,6 +24,7 @@ module Main where
 import Prelude hiding (writeFile, readFile, print, putStrLn)
 
 import Data.Functor (void)
+import GHC.IO.Encoding (setLocaleEncoding)
 import System.Console.CmdArgs (cmdArgsRun)
 import System.Exit (exitFailure)
 import System.IO
@@ -35,6 +36,10 @@ import Language.Clafer.Import
 
 main :: IO ()
 main = do
+  -- UTF-8 also applies to console text and pipes used by --validate/--add-graph.
+  -- Set this only in the executable; library file I/O sets its own encoding.
+  setLocaleEncoding utf8
+  mapM_ (`hSetEncoding` utf8) [stdin, stdout, stderr]
   argsFromCmd <- cmdArgsRun claferMode
   if ecore2clafer argsFromCmd
     then runEcore2Clafer (file argsFromCmd) $ tooldir argsFromCmd

@@ -3,6 +3,34 @@
 The cheat sheet is based on the [grammar](https://github.com/gsdlab/clafer/blob/master/src/clafer.cf) and the [generated syntax documentation](https://github.com/gsdlab/clafer/raw/master/doc/clafer.pdf).
 The cheat sheet additionally provides commentary and type information, while sacrificing formality of the grammar.
 
+## Compile and solve (implementation in Java) (0.6.1)
+
+Use Java 21+ and the `claferc` and `clafersg` launchers with their companion jars. Compile a model, inspect its explicit form, then solve the source directly:
+
+```sh
+claferc model.cfr                                        # produces model.als
+claferc -m clafer model.cfr                              # produces model.des.cfr (rich explicit syntax)
+claferc -m clafer --core --record-provenance model.cfr   # produces model.core.cfr (core explicit syntax)
+clafersg --file model.cfr --repl --prettify              # starts a solution generator using automatically selected backend (Alloy, Choco, or Z3)
+clafersg --file model.cfr -v
+```
+
+Alloy has no decimals, reals or doubles, so for a model with them, choose another mode of `claferc`, e.g., `-m html` or `-m clafer`, instead of the default `-m alloy`.
+The core explicit syntax model includes source origins.
+Compilation alone does not prove that a model has instances.
+In the solution generator, `n` requests another solution and `check` checks assertions; `-v` checks assertions without entering the REPL.
+No counterexample is a bounded result: record scopes, integer range and, for temporal models, trace length.
+
+By default (`--backend auto`), `clafersg` chooses the backend: Choco for static models, Z3 for static models with `real` or `double` values, and Alloy for temporal models;
+it also falls back to Z3 when Choco cannot represent a model's integer bounds.
+`--backend choco`, `--backend alloy` and `--backend z3` select a backend.
+See Backend Compatibility below for what each backend solves and the language features it supports.
+
+## Compile and solve (implementation in Haskell)
+
+Legacy workflows using the compiler `clafer` and instance generator `claferIG` implemented in Haskell remain available.
+The implementation in Java achieved [feature parity](https://github.com/gsdlab/chocosolver/issues/117).
+
 ## Predefined sets
 
 ### Sets of primitive values
@@ -11,11 +39,14 @@ The cheat sheet additionally provides commentary and type information, while sac
 `decimal * decimal` and divisions with a decimal round to the scale, half away from zero (`19.99 * 0.13` is `2.6` with 2 digits); a division of integers stays an integer division (`2 / 3` is `0`).
 Equality is exact, after rounding, so a constraint holds only on the grid of the scale: `x * x = 2` has no instance with 2 digits, since `1.41 * 1.41` is `1.99` and `1.42 * 1.42` is `2.02`.
 Either use more digits (with `--decimal-digits=4`, `x` is `±1.4142`), or allow a tolerance with two inequalities: `[ x * x >= 1.98 && x * x <= 2.02 ]` gives `x` is `±1.41` and `±1.42`.
-Decimals are supported by the Choco backend only.
-`double` is a double precision floating point number (not supported by backends).
-`real` is an algebraic real (not supported by backends).
+Decimals are supported by the Choco and Z3 backends.
+`double` is a double precision floating point number (IEEE 754 binary64), supported by the Z3 backend only (since 0.6.1; `clafersg` chooses Z3 for a static model with doubles).
+Arithmetic on doubles rounds to the nearest double (`0.1e0 + 0.2e0` is `0.30000000000000004`), and `=` does not tell `0.0` and `-0.0` apart; Z3 solves divisions of doubles slowly, and does not optimize doubles.
+`real` is an algebraic real, also supported by the Z3 backend only, which solves it exactly: `x * x = 2` has a solution.
+The Z3 backend's integers are unbounded and do not wrap around, and its strings are not limited to Choco's alphabet.
 
-Integers are decimals, and decimals and doubles are reals. A decimal and a double have only `real` in common, since most decimals are not doubles (`0.1` is not), so they do not mix.
+Integers are decimals, and decimals and doubles are reals. A decimal and a double have only `real` in common, since most decimals are not doubles (`0.1` is not), so an expression with both is a real.
+An integer is also a double where a double is expected: `1, 2.5e0` is a set of doubles, and `1, 2.5, 1.5e0` a set of reals.
 
 ```
 integer
@@ -29,6 +60,12 @@ string
 
 ```
 clafer
+```
+
+### Empty set
+
+```
+noclafer
 ```
 
 ## Declarations of model elements
@@ -263,7 +300,7 @@ Constraints are used for instance generation.
 An assertion is a boolean expression that we are checking whether it is true for all instances of the model.
 A failed assertion means there exists an instance for which the boolean expression is not true.
 An assertion can be nested in a clafer; it then holds for each of its instances.
-To check the assertions of a model, use the command `check` of claferIG or the button Check of ClaferIDE.
+To check the assertions of a model, use `check` in `clafersg --file model.cfr --repl`, `clafersg --file model.cfr -v`, or the button Check of ClaferIDE. The optional legacy `claferIG` also has `check`.
 Each failed assertion gives a counterexample.
 The check is bounded: no counterexample means that the assertion holds within the scopes and the maximum trace length, not in general.
 
@@ -277,6 +314,8 @@ Assertions are used for verifying universal properties of a model.
 
 Objectives guide the instance generation process to minimize or maximize the values of the given numeric expressions.
 All objectives in a model are equally important and optimal instances trade a worse value of one objective for an improved value of another one.
+`clafersg` finds these Pareto-optimal instances with Choco, or with Z3 (`--backend z3`), also for objectives over decimals and reals.
+Z3 also optimizes temporal models, with a policy that says which value of an objective counts: `--z3-temporal-objectives initial` (in the first state) or `worst` (the worst along the trace).
 
 Minimize
 
@@ -370,11 +409,20 @@ Overloaded comparisons (can be sets of instances or primitive values):
 
 `#` computes the set cardinality.
 
+There is no `real` literal: an integer or a decimal literal is a real where a real is expected, and a double literal (with an exponent) is a double.
+An operation keeps the kind of its operands, so it is exact only with a real operand: `2 / 3` is `0` (integers), `2.0 / 3` is `0.67` with 2 decimal digits, and `x / 3` with `x -> real` is exact.
+To give a real a value that has no finite decimal expansion, e.g., 54/17, constrain a product instead of writing a division: `[ val = 54/17 ]` gives `3`, and `[ val = 54.0/17 ]` gives `3.2` (1 decimal digit), but
+```
+val -> real
+[ val * 17 = 54 ]       // val -> 54/17
+```
+Exact rational values, e.g., `val -> 54/17`, are proposed in [#138](https://github.com/gsdlab/clafer/issues/138).
+
 `<numeric expression>`:
 ```
-<int literal>
+<int literal>              // e.g., 3
 <decimal literal>          // e.g., 19.99
-<double literal>           // e.g., 1.5e-3
+<double literal>           // e.g., 1.5e-3 or 19.99e0
 <numeric expression> + <numeric expression>
 <numeric expression> - <numeric expression>
 <numeric expression> * <numeric expression>
@@ -450,7 +498,8 @@ A trace is a lasso: after the last state, it loops back to an earlier state and 
 A clafer can come and go between the states.
 An instance may disappear and reappear, and it keeps its parent, also across its absences.
 A scope bounds the instances of a clafer over the whole trace, not in each state: a mandatory clafer whose instance is replaced by another needs a scope of 2.
-Temporal models are supported by the Alloy backend only.
+Temporal models are supported by the Alloy backend (claferIG, and `clafersg`, which uses Alloy for them by default) and, since 0.6.1, by the Z3 backend (`clafersg --backend z3`), with `real`, `double` and integers that do not wrap around.
+Both find the traces up to the maximum trace length (`tl`, default 10), so no trace, or no counterexample, holds only up to it.
 
 The behaviour can be written in three styles, which can be mixed.
 For a complete model, see the example `CoffeeMachine.cfr` in ClaferIDE.
@@ -612,6 +661,7 @@ assert [ machine.idle && no coin => X machine.idle ]
 ## Escapes
 
 Escapes allow to write fragments of code in the target language of the clafer compiler: Alloy or ChocoSolver.
+The Z3 backend does not run escapes.
 
 ### Escape to Alloy
 
@@ -651,7 +701,7 @@ A model can import other models, which are compiled with it as one model (since 
 //# OPTIONS --import=<file>
 ```
 
-or on the command line: `clafer SystemA.cfr --import=design-space.cfr`.
+or on the command line: `claferc SystemA.cfr --import=design-space.cfr`.
 
 * `--import` can be repeated, to import several files. An imported file must be a `.cfr` file.
 * A path is relative to the file that imports it (on the command line, to the current directory). A model and its imports can be URLs (`http://`, `https://`); an import in a model read from a URL is relative to that URL, and it can only import URLs.
@@ -663,96 +713,165 @@ or on the command line: `clafer SystemA.cfr --import=design-space.cfr`.
 
 # Backend Compatibility
 
-The following table provides versions in which support for a given feature was added to Alloy-based and Choco-based backend.
+## Solving capabilities
+
+What each backend of `clafersg` solves, and which backend `--backend auto`, the default, chooses:
 
 <table>
 
 <tr>
-<th>Language Feature</th><th>Alloy</th><th>Choco</th>
+<th>Model</th><th>Alloy</th><th>Choco</th><th>Z3</th><th><code>auto</code></th>
+</tr>
+
+<tr>
+<td>Static: instances</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>Choco; Z3 with <code>real</code> or <code>double</code></td>
+</tr>
+
+<tr>
+<td>Static with objectives (MOO): Pareto-optimal instances</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+<td>yes</td>
+<td>yes, but no objectives over <code>double</code></td>
+<td>Choco; Z3 with <code>real</code> or <code>double</code></td>
+</tr>
+
+<tr>
+<td>Temporal: traces</td>
+<td>yes</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+<td>yes</td>
+<td>Alloy</td>
+</tr>
+
+<tr>
+<td>Temporal with objectives (MOO): Pareto-optimal traces</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+<td>yes, with <code>--z3-temporal-objectives initial</code> or <code>worst</code></td>
+<td>&nbsp;&nbsp;&nbsp;- (select Z3)</td>
+</tr>
+
+</table>
+
+Alloy and Z3 also check assertions (`check`, `-v`) of static and temporal models, and Choco of static models.
+
+## Language features
+
+The following table provides versions in which support for a given feature was added to the Alloy-based, Choco-based and Z3-based backends.
+
+<table>
+
+<tr>
+<th>Language Feature</th><th>Alloy</th><th>Choco</th><th>Z3</th>
 </tr>
 
 <tr>
 <td>Nested abstract clafers</td>
 <td>0.3.9</td>
 <td>0.4.3</td>
+<td>0.6.1</td>
 </tr>
 
 <tr>
 <td><code>assert [ ... ]</code></td>
 <td>0.3.9</td>
 <td>0.4.2</td>
+<td>0.6.1</td>
 </tr>
 
 <tr>
 <td><code>product</code></td>
 <td>&nbsp;&nbsp;&nbsp;-</td>
 <td>0.3.9</td>
+<td>0.6.1</td>
 </tr>
 
 <tr>
 <td>Modulo division <code>%</code></td>
 <td>0.3.9</td>
 <td>0.4.2</td>
+<td>0.6.1</td>
 </tr>
 
 <tr>
 <td>Group cardinality inheritance</td>
 <td>0.3.9</td>
 <td>0.4.2</td>
+<td>0.6.1</td>
 </tr>
 
 <tr>
 <td>Reference refinement and redefinition</td>
 <td>0.4.0</td>
 <td>0.4.4</td>
+<td>0.6.1</td>
 </tr>
 
 <tr>
-<td>Escapes (<code>[alloy| ... |]</code> and <code>[choco| ... |]</code>), <code>dref</code>, and <code>**</code></td>
+<td>Escapes: <code>[alloy| ... |]</code> to Alloy, <code>[choco| ... |]</code> to Choco</td>
 <td>0.4.1</td>
 <td>0.4.1</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+</tr>
+
+<tr>
+<td><code>dref</code> and <code>**</code></td>
+<td>0.4.1</td>
+<td>0.4.1</td>
+<td>0.6.1</td>
 </tr>
 
 <tr>
 <td><code>min</code> and <code>max</code></td>
 <td>0.4.3</td>
 <td>0.4.2</td>
+<td>0.6.1</td>
 </tr>
 
 <tr>
 <td><code>&lt;:</code> and <code>:&gt;</code></td>
 <td>0.3.0</td>
 <td>0.4.2</td>
+<td>0.6.1</td>
 </tr>
 
 <tr>
 <td><code>decimal</code></td>
 <td>&nbsp;&nbsp;&nbsp;-</td>
 <td>0.5.5</td>
+<td>0.6.1</td>
 </tr>
 
 <tr>
 <td>Temporal models</td>
 <td>0.5.6</td>
 <td>&nbsp;&nbsp;&nbsp;-</td>
+<td>0.6.1</td>
 </tr>
 
 <tr>
 <td><code>double</code>, <code>real</code></td>
 <td>&nbsp;&nbsp;&nbsp;-</td>
 <td>&nbsp;&nbsp;&nbsp;-</td>
+<td>0.6.1</td>
 </tr>
 
 <tr>
 <td>Initial value <code>:=</code></td>
 <td>0.5.8</td>
 <td>0.5.8 (static models)</td>
+<td>0.6.1</td>
 </tr>
 
 <tr>
 <td>Models in several files (<code>--import</code>)</td>
 <td>0.5.4</td>
 <td>0.5.4</td>
+<td>0.6.1</td>
 </tr>
 
 </table>

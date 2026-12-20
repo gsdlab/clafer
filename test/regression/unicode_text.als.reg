@@ -1,0 +1,11 @@
+open util/integer
+
+// zażółć 😀
+
+pred show {}
+
+
+lone sig greeting
+{ greeting_ref : one Int }
+
+fact { (some greeting) => ((greeting.@greeting_ref) = 0) }

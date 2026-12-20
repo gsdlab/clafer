@@ -17,5 +17,5 @@ Constraint(equal(card(global($xs)), constant(2)));
 Constraint(greaterThan(add(joinRef(global($a)), joinRef(global($b))), constant(2)));
 Constraint(equal(joinRef(join(global($A), $v)), constant(3)));
 Constraint(equal(card(global($ys)), constant(1)));
-Constraint(all([decl([$_a_1 = local("a_1")], global($ys))], equal(joinRef(global($a)), joinRef($_a_1))));
+Constraint(all([decl([$_a = local("a")], global($ys))], equal(joinRef(global($a)), joinRef($_a))));
 Constraint(some([decl([$_t = local("t")], global($ys))], equal(joinRef($_t), constant(4))));
