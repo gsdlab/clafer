@@ -309,16 +309,12 @@ resolveEModule (imodule, genv') = (imodule', newGenv)
 -- -----------------------------------------------------------------------------
 unrollableModule :: IModule -> [String]
 unrollableModule imodule = getDirUnrollables $
-  mapMaybe unrollabeDeclaration $ _mDecls imodule
+  mapMaybe unrollableAbstract $ bfsClafers $ toClafers $ _mDecls imodule
 
-unrollabeDeclaration :: IElement -> Maybe (String, [String])
-unrollabeDeclaration x = case x of
-  IEClafer clafer -> if _isAbstract clafer
-                        then Just (_uid clafer, unrollableClafer clafer)
-                        else Nothing
-  IEConstraint _ _ -> Nothing
-  IEGoal _ _ -> Nothing
-  IEInitializer{} -> Nothing
+unrollableAbstract :: IClafer -> Maybe (String, [String])
+unrollableAbstract clafer
+  | _isAbstract clafer = Just (_uid clafer, unrollableClafer clafer)
+  | otherwise          = Nothing
 
 unrollableClafer :: IClafer -> [String]
 unrollableClafer clafer = (getSuper clafer) ++ deps
@@ -338,9 +334,12 @@ getDirUnrollables dependencies = (filter isUnrollable $ map (map v2n) $
 resolveEClafer :: MonadState GEnv m => [String] -> [String] -> Bool -> [IElement] -> IClafer -> m IClafer
 resolveEClafer predecessors unrollables absAncestor declarations clafer = do
   uidClaferMap' <- gets uidClaferMap
-  clafer' <- renameClafer absAncestor (_parentUID clafer) clafer
+  let puid = case predecessors of
+               (p : _) -> p
+               []      -> _parentUID clafer
+  clafer' <- renameClafer absAncestor puid clafer
   let predecessors' = _uid clafer' : predecessors
-  (sElements, super', superList) <-
+  (sElements, super', superList, unrollSuper) <-
       resolveEInheritance predecessors' unrollables absAncestor declarations
         (findHierarchy getSuper uidClaferMap' clafer)
   let sClafer = Map.fromList $ zip (map _uid superList) $ repeat [predecessors']
@@ -350,7 +349,33 @@ resolveEClafer predecessors unrollables absAncestor declarations clafer = do
   elements' <-
       mapM (resolveEElement predecessors' unrollables absAncestor declarations)
             $ _elements clafer
-  return $ clafer' {_super = super', _elements = elements' ++ sElements}
+  let flattenedChain = clafer : unrollSuper
+      gcard' = listToMaybe $ mapMaybe _gcard flattenedChain
+      reference' = listToMaybe $ mapMaybe _reference flattenedChain
+      card' = if absAncestor && isNothing (_card clafer)
+                then Just (defaultCopiedCard uidClaferMap' clafer)
+                else _card clafer
+      modifiers' = (_modifiers clafer')
+        { _initial = any _isInitial flattenedChain
+        , _final   = any _isFinal flattenedChain
+        }
+  return $ clafer'
+    { _super = super'
+    , _gcard = gcard'
+    , _reference = reference'
+    , _card = card'
+    , _modifiers = modifiers'
+    , _elements = elements' ++ sElements
+    }
+
+defaultCopiedCard :: UIDIClaferMap -> IClafer -> Interval
+defaultCopiedCard uidClaferMap' clafer =
+  case findIClafer uidClaferMap' (_parentUID clafer) of
+    Just origParent ->
+      let pGcard = fromMaybe (IGCard False (0, -1)) $
+            listToMaybe $ mapMaybe _gcard $ findHierarchy getSuper uidClaferMap' origParent
+      in if pGcard == IGCard False (0, -1) then (1, 1) else (0, 1)
+    Nothing -> (1, 1)
 
 renameClafer :: MonadState GEnv m => Bool -> UID -> IClafer -> m IClafer
 renameClafer False _ clafer = return clafer
@@ -372,18 +397,18 @@ renameClafer' puid clafer = do
 copyId :: String -> Int -> String
 copyId id' n = id' ++ "__" ++ show n
 
-resolveEInheritance :: MonadState GEnv m => [String] -> [String] -> Bool -> [IElement] -> [IClafer]  -> m ([IElement], Maybe PExp, [IClafer])
+resolveEInheritance :: MonadState GEnv m => [String] -> [String] -> Bool -> [IElement] -> [IClafer]  -> m ([IElement], Maybe PExp, [IClafer], [IClafer])
 resolveEInheritance predecessors unrollables absAncestor declarations allSuper = do
-    let superList = (if absAncestor then id else tail) allSuper
-    let unrollSuper = filter (\s -> _uid s `notElem` unrollables) $ tail allSuper
+    let (unrollSuper, keptSupers) = span (\s -> _uid s `notElem` unrollables) $ tail allSuper
+    let superList = (if absAncestor then (clafer :) else id) unrollSuper
     elements' <-
         mapM (resolveEElement predecessors unrollables True declarations) $
              unrollSuper >>= _elements
 
-    let super' = case (`elem` unrollables) <$> getSuper clafer of
-                    [True] -> _super clafer
-                    _      ->  Nothing
-    return (elements', super', superList)
+    let super' = case keptSupers of
+                    [] -> Nothing
+                    _  -> _super (allSuper !! length unrollSuper)
+    return (elements', super', superList, unrollSuper)
   where
   clafer = head allSuper
 
