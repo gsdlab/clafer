@@ -153,11 +153,11 @@ expModule (decls', genv) = evalState (mapM expElement decls') genv
 
 expClafer :: MonadState GEnv m => IClafer -> m IClafer
 expClafer claf = do
-  super' <- case _super claf of
-    Nothing      -> return Nothing
-    (Just pexp') -> Just `liftM` expPExp pexp'
+  -- Inheritance resolution has already selected the supers that must remain.
+  -- They name types, not sets of instances: expanding them can replace an abstract
+  -- super with a concrete clafer or a union, which is invalid inheritance (-i -k).
   elements' <- mapM expElement $ _elements claf
-  return $ claf {_super = super', _elements = elements'}
+  return $ claf {_elements = elements'}
 
 expElement :: MonadState GEnv m => IElement -> m IElement
 expElement x = case x of

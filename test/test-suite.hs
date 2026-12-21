@@ -32,7 +32,7 @@ import Language.Clafer
 import Language.Clafer.Import
 import Language.Clafer.QNameUID
 import Language.Clafer.ClaferArgs (ClaferMode (Clafer))
-import Language.Clafer.Common (richOpSyntax)
+import Language.Clafer.Common (getSuper, richOpSyntax)
 import qualified Language.Clafer.Front.LexClafer as Lex
 import Language.Clafer.Front.AbsClafer (Span (..), noSpan)
 import Language.Clafer.Intermediate.Intclafer
@@ -1489,3 +1489,156 @@ case_BooleanShorthandAndDoubleAggregates = do
       case compileOneFragment defaultClaferArgs{mode = [Clafer]} bad of
         Left _ -> return ()
         Right _ -> assertFailure ("Unexpectedly compiled:\n" ++ bad)
+
+-- Flattening inheritance (-i) keeps copied children's _parentUID accurate, preserves inherited
+-- group cardinalities, references and modifiers across multi-level hierarchies, and retains
+-- recursive supers on non-recursive subclasses.
+case_FlattenInheritance :: Assertion
+case_FlattenInheritance = do
+    let
+        compileFlat modes' src = compileOneFragment defaultClaferArgs{mode = modes', flatten_inheritance = True} (unlines src)
+        irOf src = case compileFlat [Alloy] src of
+            Right r -> case cIr $ claferEnv $ fromJust $ Map.lookup Alloy r of
+                Just (iMod, _, _) -> return iMod
+                Nothing -> assertFailure "Missing IR" >> undefined
+            Left errs' -> assertFailure ("Failed to compile with -i:\n" ++ show errs') >> undefined
+        explicitOf src = case compileFlat [Clafer] src of
+            Right r -> return $ outputCode $ fromJust $ Map.lookup Clafer r
+            Left errs' -> assertFailure ("Failed to compile to explicit Clafer with -i:\n" ++ show errs') >> undefined
+        findByUid u iMod = listToMaybe [ c | c <- universeOn biplate iMod, _uid c == u ]
+
+    -- 1. 1-level inheritance with constraint navigating inherited children
+    let oneLevel = [ "abstract A", "    x ?", "    y ?", "b : A", "    [ x => y ]" ]
+    ir1 <- irOf oneLevel
+    case (findByUid "b" ir1, findByUid "x__2" ir1, findByUid "y__2" ir1) of
+        (Just b, Just x2, Just y2) -> do
+            isNothing (_super b) @? "b should have _super cleared"
+            _parentUID x2 == "b" @? ("x__2 has stale _parentUID: " ++ _parentUID x2)
+            _parentUID y2 == "b" @? ("y__2 has stale _parentUID: " ++ _parentUID y2)
+        _ -> assertFailure "Expected flattened b, x__2, y__2"
+
+    -- 2. 2-level inheritance (Req -> ProofReq -> r1 inside abstract Spec, instantiated by m)
+    let twoLevel =
+            [ "abstract Req", "    impl", "    proof ?", "    utest ?"
+            , "abstract ProofReq : Req", "    [ proof && !utest ]"
+            , "abstract Spec", "    a", "    b", "    [ a => b ]", "    r1 : ProofReq"
+            , "m : Spec", "    [ a => b ]", "    [ r1.proof ]" ]
+    ir2 <- irOf twoLevel
+    case (findByUid "m" ir2, findByUid "a__2" ir2, findByUid "r1__2" ir2, findByUid "proof__2" ir2) of
+        (Just m, Just a2, Just r1_2, Just p2) -> do
+            isNothing (_super m) @? "m should have _super cleared"
+            isNothing (_super r1_2) @? "r1__2 should have _super cleared"
+            _parentUID a2 == "m" @? ("a__2 has stale _parentUID: " ++ _parentUID a2)
+            _parentUID r1_2 == "m" @? ("r1__2 has stale _parentUID: " ++ _parentUID r1_2)
+            _parentUID p2 == "r1__2" @? ("proof__2 has stale _parentUID: " ++ _parentUID p2)
+        _ -> assertFailure "Expected flattened 2-level hierarchy m, a__2, r1__2, proof__2"
+
+    -- 3. Inherited group cardinalities (1-level, 2-level, override, and mandatory child under overridden xor)
+    let gcardModel =
+            [ "abstract xor Choice", "    a", "    b"
+            , "abstract MidChoice : Choice", "    c"
+            , "x : MidChoice"
+            , "or y : Choice"
+            , "abstract Plain", "    p"
+            , "xor z : Plain" ]
+    ir3 <- irOf gcardModel
+    case (findByUid "x" ir3, findByUid "a__2" ir3, findByUid "c__2" ir3, findByUid "y" ir3, findByUid "p__2" ir3) of
+        (Just x, Just a2, Just c2, Just y, Just p2) -> do
+            _gcard x == Just (IGCard True (1, 1)) @? ("x lost inherited xor gcard: " ++ show (_gcard x))
+            _card a2 == Just (0, 1) @? ("a__2 under xor should be 0..1, got: " ++ show (_card a2))
+            _card c2 == Just (0, 1) @? ("c__2 under xor should be 0..1, got: " ++ show (_card c2))
+            _gcard y == Just (IGCard True (1, -1)) @? ("y should keep override or gcard: " ++ show (_gcard y))
+            _card p2 == Just (1, 1) @? ("p__2 copied from default group should stay 1..1, got: " ++ show (_card p2))
+        _ -> assertFailure "Expected flattened group-card clafers"
+
+    -- 4. Inherited references (1-level, 2-level, navigation through ref, and concrete refinement)
+    let refModel =
+            [ "abstract Named -> string"
+            , "p : Named", "    [ this = \"alice\" ]"
+            , "abstract Num -> integer"
+            , "abstract PosNum : Num", "    [ this > 0 ]"
+            , "n : PosNum", "    [ this = 5 ]"
+            , "Person", "    age -> integer"
+            , "abstract Owner -> Person", "    [ this.age > 18 ]"
+            , "alice : Owner" ]
+    ir4 <- irOf refModel
+    forM_ ["p", "n", "alice"] $ \u ->
+        case findByUid u ir4 of
+            Just c -> isJust (_reference c) @? (u ++ " lost inherited _reference after -i")
+            Nothing -> assertFailure ("Missing flattened clafer " ++ u)
+
+    -- 5. Non-recursive subclass of recursive abstract keeps the recursive super and flattens intermediate
+    let recModel =
+            [ "abstract Node", "    val -> integer", "    child : Node ?"
+            , "abstract SpecialNode : Node", "    tag -> string", "    [ some child ]"
+            , "n : SpecialNode", "    [ some tag && some val ]"
+            , "d : Node", "    [ some val ]" ]
+    ir5 <- irOf recModel
+    case (findByUid "n" ir5, findByUid "d" ir5, findByUid "tag__2" ir5) of
+        (Just n, Just d, Just tag2) -> do
+            (getSuper n == ["Node"]) @? ("n should retain recursive super Node, got: " ++ show (getSuper n))
+            (getSuper d == ["Node"]) @? ("d should retain recursive super Node, got: " ++ show (getSuper d))
+            _parentUID tag2 == "n" @? ("tag__2 should have _parentUID n, got: " ++ _parentUID tag2)
+        _ -> assertFailure "Expected n, d, tag__2 in recursive model"
+    exp5 <- explicitOf recModel
+    ("n : Node" `isInfixOf` exp5) @? ("Explicit output should keep n : Node:\n" ++ exp5)
+    ("d : Node" `isInfixOf` exp5) @? ("Explicit output should keep d : Node:\n" ++ exp5)
+
+-- A retained superclass is a type, even when expressions naming it expand to a union.
+-- ClaferIG keeps unused abstracts (-k), so force output generation as well as checking the IR.
+case_FlattenInheritanceKeepUnused :: Assertion
+case_FlattenInheritanceKeepUnused = do
+    let hierarchy = [ "abstract Req", "abstract ProofReq : Req" ]
+        compileFlat keep modes' src =
+            case compileOneFragment defaultClaferArgs
+                    { mode = modes', flatten_inheritance = True, keep_unused = keep } (unlines src) of
+                Left errs' -> assertFailure (show errs') >> undefined
+                Right results -> return results
+        resultFor m results = case Map.lookup m results of
+            Just r@CompilerResult{} -> do
+                length (outputCode r) > 0 @? ("Empty output for " ++ show m)
+                return r
+            _ -> assertFailure ("Missing output for " ++ show m) >> undefined
+        superOf u iMod = case [ c | c <- universeOn biplate iMod, _uid c == u ] of
+            [c] -> return $ getSuper c
+            _ -> assertFailure ("Missing clafer " ++ u) >> undefined
+    -- One implementation used to silently replace Req with r1; two made a union and crashed.
+    forM_ [["r1 : ProofReq"], ["r1 : ProofReq", "r2 : ProofReq"]] $ \instances ->
+      forM_ [False, True] $ \keep -> do
+        results <- compileFlat keep [Alloy, Choco, Clafer] (hierarchy ++ instances)
+        alloy <- resultFor Alloy results
+        _ <- resultFor Choco results
+        explicit <- resultFor Clafer results
+        case cIr $ claferEnv alloy of
+            Just (iMod, _, _) -> do
+                superOf "ProofReq" iMod >>= (@?= ["Req"])
+                superOf "r1" iMod >>= (@?= [])
+                if length instances == 2 then superOf "r2" iMod >>= (@?= []) else return ()
+            Nothing -> assertFailure "Missing IR"
+        "ProofReq : Req" `isInfixOf` outputCode explicit
+            @? ("The explicit model lost the abstract superclass:\n" ++ outputCode explicit)
+        if keep then case alloyModule alloy of
+            Just iMod -> superOf "ProofReq" iMod >>= (@?= ["Req"])
+            Nothing -> assertFailure "Missing Alloy module"
+        else return ()
+    -- Ordinary constraint navigation must still expand to the concrete implementations.
+    results <- compileFlat True [Alloy, Clafer]
+        (hierarchy ++ ["r1 : ProofReq", "r2 : ProofReq", "[ some Req ]"])
+    _ <- resultFor Alloy results
+    explicit <- resultFor Clafer results
+    let constraints = unlines $ filter (isPrefixOf "[") $ lines $ outputCode explicit
+    all (`isInfixOf` constraints) ["r1", "r2", "++"] && not ("Req" `isInfixOf` constraints)
+        @? ("Constraint did not expand to the implementations:\n" ++ constraints)
+    -- The original children of an abstract container retain their supers; its copies flatten.
+    nested <- compileFlat True [Alloy, Choco, Clafer]
+        (hierarchy ++ ["abstract Spec", "    r1 : ProofReq", "    r2 : ProofReq", "m : Spec"])
+    forM_ [Alloy, Choco, Clafer] $ \m -> do
+        result <- resultFor m nested
+        case cIr $ claferEnv result of
+            Just (iMod, _, _) -> do
+                superOf "ProofReq" iMod >>= (@?= ["Req"])
+                superOf "r1" iMod >>= (@?= ["ProofReq"])
+                superOf "r2" iMod >>= (@?= ["ProofReq"])
+                superOf "r1__2" iMod >>= (@?= [])
+                superOf "r2__2" iMod >>= (@?= [])
+            Nothing -> assertFailure "Missing IR"
