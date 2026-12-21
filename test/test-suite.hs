@@ -1583,3 +1583,62 @@ case_FlattenInheritance = do
     exp5 <- explicitOf recModel
     ("n : Node" `isInfixOf` exp5) @? ("Explicit output should keep n : Node:\n" ++ exp5)
     ("d : Node" `isInfixOf` exp5) @? ("Explicit output should keep d : Node:\n" ++ exp5)
+
+-- A retained superclass is a type, even when expressions naming it expand to a union.
+-- ClaferIG keeps unused abstracts (-k), so force output generation as well as checking the IR.
+case_FlattenInheritanceKeepUnused :: Assertion
+case_FlattenInheritanceKeepUnused = do
+    let hierarchy = [ "abstract Req", "abstract ProofReq : Req" ]
+        compileFlat keep modes' src =
+            case compileOneFragment defaultClaferArgs
+                    { mode = modes', flatten_inheritance = True, keep_unused = keep } (unlines src) of
+                Left errs' -> assertFailure (show errs') >> undefined
+                Right results -> return results
+        resultFor m results = case Map.lookup m results of
+            Just r@CompilerResult{} -> do
+                length (outputCode r) > 0 @? ("Empty output for " ++ show m)
+                return r
+            _ -> assertFailure ("Missing output for " ++ show m) >> undefined
+        superOf u iMod = case [ c | c <- universeOn biplate iMod, _uid c == u ] of
+            [c] -> return $ getSuper c
+            _ -> assertFailure ("Missing clafer " ++ u) >> undefined
+    -- One implementation used to silently replace Req with r1; two made a union and crashed.
+    forM_ [["r1 : ProofReq"], ["r1 : ProofReq", "r2 : ProofReq"]] $ \instances ->
+      forM_ [False, True] $ \keep -> do
+        results <- compileFlat keep [Alloy, Choco, Clafer] (hierarchy ++ instances)
+        alloy <- resultFor Alloy results
+        _ <- resultFor Choco results
+        explicit <- resultFor Clafer results
+        case cIr $ claferEnv alloy of
+            Just (iMod, _, _) -> do
+                superOf "ProofReq" iMod >>= (@?= ["Req"])
+                superOf "r1" iMod >>= (@?= [])
+                if length instances == 2 then superOf "r2" iMod >>= (@?= []) else return ()
+            Nothing -> assertFailure "Missing IR"
+        "ProofReq : Req" `isInfixOf` outputCode explicit
+            @? ("The explicit model lost the abstract superclass:\n" ++ outputCode explicit)
+        if keep then case alloyModule alloy of
+            Just iMod -> superOf "ProofReq" iMod >>= (@?= ["Req"])
+            Nothing -> assertFailure "Missing Alloy module"
+        else return ()
+    -- Ordinary constraint navigation must still expand to the concrete implementations.
+    results <- compileFlat True [Alloy, Clafer]
+        (hierarchy ++ ["r1 : ProofReq", "r2 : ProofReq", "[ some Req ]"])
+    _ <- resultFor Alloy results
+    explicit <- resultFor Clafer results
+    let constraints = unlines $ filter (isPrefixOf "[") $ lines $ outputCode explicit
+    all (`isInfixOf` constraints) ["r1", "r2", "++"] && not ("Req" `isInfixOf` constraints)
+        @? ("Constraint did not expand to the implementations:\n" ++ constraints)
+    -- The original children of an abstract container retain their supers; its copies flatten.
+    nested <- compileFlat True [Alloy, Choco, Clafer]
+        (hierarchy ++ ["abstract Spec", "    r1 : ProofReq", "    r2 : ProofReq", "m : Spec"])
+    forM_ [Alloy, Choco, Clafer] $ \m -> do
+        result <- resultFor m nested
+        case cIr $ claferEnv result of
+            Just (iMod, _, _) -> do
+                superOf "ProofReq" iMod >>= (@?= ["Req"])
+                superOf "r1" iMod >>= (@?= ["ProofReq"])
+                superOf "r2" iMod >>= (@?= ["ProofReq"])
+                superOf "r1__2" iMod >>= (@?= [])
+                superOf "r2__2" iMod >>= (@?= [])
+            Nothing -> assertFailure "Missing IR"
