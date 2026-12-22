@@ -362,10 +362,11 @@ lowerConstraintTemporal uidMap scopes p = do
   -- binds the name to the frozen value for the continuation, which lowers the body
   bind :: PExp -> String -> PExp -> PExp -> Map.Map String Binding -> (Map.Map String Binding -> LetM PExp) -> LetM PExp
   bind at name val body' env cont =
-    freeze val env $ \captured cnt ->
-      let used = [ op' | cnt /= 0, cnt /= 1, op' <- [iSumSet, iProdSet], aggregates op' name body' ]
+    freeze (not $ null ops) val env $ \captured cnt ->
+      let used = [ op' | cnt /= 0, cnt /= 1, op' <- ops ]
       in freezeAggregates at used val env Map.empty $ \frozen ->
            cont (Map.insert name (Binding captured cnt frozen) env)
+    where ops = [ op' | op' <- [iSumSet, iProdSet], aggregates op' name body' ]
 
   -- an aggregate has one value, so a variable over it holds its value in the current state
   freezeAggregates :: PExp -> [String] -> PExp -> Map.Map String Binding -> Map.Map String PExp
@@ -379,12 +380,13 @@ lowerConstraintTemporal uidMap scopes p = do
         name <- fresh
         let var' = localP at (_iType source) name
         res <- freezeAggregates at rest source env (Map.insert aggOp var' acc) cont
-        return $ if not (name `usedIn` res)
+        return $ if isTrueP res || not (name `usedIn` res)
           then res
           else quantP at ISome [IDecl False [name] (opP at (_iType source) iValue [evaluated])] res
 
-  freeze :: PExp -> Map.Map String Binding -> (PExp -> Integer -> LetM PExp) -> LetM PExp
-  freeze source env cont = do
+  -- whether the body has an aggregate of the set, and may use only that, not the set
+  freeze :: Bool -> PExp -> Map.Map String Binding -> (PExp -> Integer -> LetM PExp) -> LetM PExp
+  freeze aggregated source env cont = do
     evaluated <- value source env
     let cnt = bound source env
         at = source
@@ -393,7 +395,7 @@ lowerConstraintTemporal uidMap scopes p = do
       else if cnt < 0
         then case _exp source of
           IFunExp op' args | op' `elem` [iUnion, iDifference, iIntersection, iIfThenElse] ->
-            freezeArgs source op' args env [] cont
+            freezeArgs aggregated source op' args env [] cont
           _ -> error "AlloyLet: cannot bound the value captured by let"
         else if _iType evaluated == Just TBoolean
           then do
@@ -419,18 +421,17 @@ lowerConstraintTemporal uidMap scopes p = do
                   then opP at (_iType evaluated) iIntersection [captured0, localP at (_iType evaluated) "Int"]
                   else captured0
             res <- cont captured cnt
-            -- the body may use only the frozen aggregates, not the set
-            return $ if not (any (`usedIn` res) names)
+            return $ if isTrueP res || aggregated && not (any (`usedIn` res) names)
               then res
               else quantP at ISome [IDecl False names dom] (andP at (boolP at iEq [captured, frozenRhs]) res)
 
-  freezeArgs :: PExp -> String -> [PExp] -> Map.Map String Binding -> [PExp]
+  freezeArgs :: Bool -> PExp -> String -> [PExp] -> Map.Map String Binding -> [PExp]
              -> (PExp -> Integer -> LetM PExp) -> LetM PExp
-  freezeArgs source op' [] _ acc cont =
+  freezeArgs _ source op' [] _ acc cont =
     cont source{_exp = IFunExp op' (reverse acc)} (-1)
-  freezeArgs source op' (arg : rest) env acc cont =
-    freeze arg env $ \captured _ ->
-      freezeArgs source op' rest env (captured : acc) cont
+  freezeArgs aggregated source op' (arg : rest) env acc cont =
+    freeze aggregated arg env $ \captured _ ->
+      freezeArgs aggregated source op' rest env (captured : acc) cont
 
   defined :: PExp -> Map.Map String Binding -> Bool -> LetM PExp
   defined q@PExp{_exp = e} env strict
