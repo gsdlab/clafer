@@ -1707,4 +1707,3 @@ case_FlattenInheritanceKeepUnused = do
                 superOf "r1__2" iMod >>= (@?= [])
                 superOf "r2__2" iMod >>= (@?= [])
             Nothing -> assertFailure "Missing IR"
-
