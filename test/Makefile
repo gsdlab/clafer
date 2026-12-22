@@ -69,6 +69,8 @@ generateAlloyJSHTMLDot:
 	@bash compile-positive.sh $(SUITE_DIR) $(JOBS) $(CLAFER) -m=clafer --core --record-provenance
 	@# check 2: the core of each rich model is the core of the model
 	@bash check-rich-to-core.sh $(SUITE_DIR) $(JOBS) $(CLAFER)
+	@# the values bound by let in temporal models, solved with Alloy
+	@bash check-let-capture.sh $(JOBS) ../clafer -s
 
 diffRegressions:
 	@echo "======================================================="
