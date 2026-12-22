@@ -27,23 +27,25 @@ checkGraph script success = bracket create removeDirectoryRecursive $ \dir -> do
       model = dir ++ "/model.cfr"
       childEnv = ("PATH", bin) : filter ((/= "PATH") . fst) environment
   createDirectory bin
-  writeFile model "A\n"
   forM_ script $ \body -> do
     let path = bin ++ "/dot"
     writeFile path $ "#!/bin/sh\nwhile IFS= read -r line; do :; done\n" ++ body ++ "\n"
     permissions <- getPermissions path
     setPermissions path permissions{executable = True}
-  forM_ [False, True] $ \stdoutMode -> do
-    let args = ["-s", "-m", "html", "--add-graph", "--self-contained"]
-            ++ ["-o" | stdoutMode] ++ [model]
-    (code, out, err) <- readCreateProcessWithExitCode ((proc compiler args){env = Just childEnv}) ""
-    assertEqual err ExitSuccess code
-    html <- if stdoutMode then return out else readFile (dir ++ "/model.html")
-    assertBool "HTML was not saved" ("<html" `isInfixOf` html)
-    assertEqual "SVG embedding" success ("<svg>graph-marker</svg>" `isInfixOf` html)
-    assertBool "Failed SVG leaked into HTML" (not $ "partial-svg" `isInfixOf` html)
-    assertEqual "Warning on stderr" (not success) ("Warning: could not add the HTML graph" `isInfixOf` err)
-    assertBool "Warning leaked to stdout" (not $ "Warning:" `isInfixOf` out)
+  forM_ ["A\n", "//# STATS\n//# SUMMARY\nA\n//# GRAPH\n"] $ \source -> do
+    writeFile model source
+    forM_ [False, True] $ \stdoutMode -> do
+      let args = ["-s", "-m", "html", "--add-graph", "--add-comments", "--self-contained"]
+              ++ ["-o" | stdoutMode] ++ [model]
+      (code, out, err) <- readCreateProcessWithExitCode ((proc compiler args){env = Just childEnv}) ""
+      assertEqual err ExitSuccess code
+      html <- if stdoutMode then return out else readFile (dir ++ "/model.html")
+      assertBool "HTML was not saved" ("<html" `isInfixOf` html)
+      assertEqual "SVG embedding" success ("<svg>graph-marker</svg>" `isInfixOf` html)
+      assertBool "Failed SVG leaked into HTML" (not $ "partial-svg" `isInfixOf` html)
+      assertEqual "Warning on stderr" (not success) ("Warning: could not add the HTML graph" `isInfixOf` err)
+      assertBool "Warning leaked to stdout" (not $ "Warning:" `isInfixOf` out)
+      assertBool "Directive was not expanded" (not $ "<!-- # GRAPH /-->" `isInfixOf` html)
   where
     create = do
       tmp <- getTemporaryDirectory
