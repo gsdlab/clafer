@@ -1642,3 +1642,27 @@ case_FlattenInheritanceKeepUnused = do
                 superOf "r1__2" iMod >>= (@?= [])
                 superOf "r2__2" iMod >>= (@?= [])
             Nothing -> assertFailure "Missing IR"
+
+-- Set-aggregate regressions inspired by Sigil-Logic/clafer #47, adapted to
+-- current value-set semantics (difference/intersection remove duplicate values).
+case_SetAggregateValues :: Assertion
+case_SetAggregateValues = do
+  let source = unlines
+        [ "abstract N ->> integer", "a : N = 3", "b : N = 3", "c : N = 1"
+        , "[ sum (N -- c) = 3 ]", "[ sum (N ** a) = 3 ]"
+        , "[ sum ((a ++ b) -- c) = 3 ]", "[ sum (N -- N) = 0 ]"
+        , "[ sum (a ++ b) = 6 ]", "[ product (a ++ b) = 9 ]"
+        , "[ product ((N -- a).ref) = 3 ]"
+        , "[ all x : N | sum (N ** x) = x ]"
+        , "[ let values = N -- c in sum values = 3 ]"
+        , "[ sum (2 + 3) = 5 ]"
+        ]
+  case compileOneFragment defaultClaferArgs{mode = [Choco]} source of
+    Left errors -> assertFailure $ show errors
+    Right results -> case Map.lookup Choco results of
+      Just result@CompilerResult{} -> do
+        let js = outputCode result
+        assertBool js ("add(diff(" `isInfixOf` js)
+        assertBool js ("add(inter(" `isInfixOf` js)
+        assertBool js (not $ "sum(diff(joinRef" `isInfixOf` js)
+      _ -> assertFailure "No Choco output"

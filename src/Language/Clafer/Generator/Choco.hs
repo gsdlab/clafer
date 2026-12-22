@@ -223,6 +223,10 @@ normalizeRawAggs e = case e of
 
 normalizeChocoAgg :: String -> String -> Integer -> CExp -> CExp
 normalizeChocoAgg aggOp binOp neutral arg = case arg of
+    -- Adapted from Sigil-Logic/clafer #47: current semantics distinguish
+    -- reference occurrences from the distinct values of a difference/intersection.
+    -- Choco arithmetic sums an integer set; sum(set) instead expects references.
+    CFun op' _ | aggOp == "sum", op' `elem` ["diff", "inter"] -> CFun "add" [arg, CInt 0]
     CFun "union" [a, b]                    -> CFun binOp [go a, go b]
     CFun "ifThenElse" [c, t, e]            -> CFun "ifThenElse" [c, go t, go e]
     CJoinRef (CFun "union" [a, b])         -> CFun binOp [go (CJoinRef a), go (CJoinRef b)]

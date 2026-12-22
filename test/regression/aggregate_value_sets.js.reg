@@ -1,0 +1,24 @@
+scope({$N:3});
+defaultScope(1);
+stringLength(16);
+
+$N = Abstract("N");
+$a = Clafer("a").withCard(1, 1);
+$b = Clafer("b").withCard(1, 1);
+$c = Clafer("c").withCard(1, 1);
+$a.extending($N);
+$b.extending($N);
+$c.extending($N);
+$N.refTo(Int);
+Constraint(implies(some(global($a)), equal(joinRef(global($a)), constant(3))));
+Constraint(implies(some(global($b)), equal(joinRef(global($b)), constant(3))));
+Constraint(implies(some(global($c)), equal(joinRef(global($c)), constant(1))));
+assert(equal(sum(global($N)), constant(7)));
+assert(equal(add(diff(joinRef(global($N)), joinRef(global($c))), constant(0)), constant(3)));
+assert(equal(add(inter(joinRef(global($N)), joinRef(global($a))), constant(0)), constant(3)));
+assert(equal(add(diff(union(joinRef(global($a)), joinRef(global($b))), joinRef(global($c))), constant(0)), constant(3)));
+assert(equal(add(diff(joinRef(global($N)), joinRef(global($N))), constant(0)), constant(0)));
+assert(equal(add(sum(global($a)), sum(global($b))), constant(6)));
+assert(all([decl([$_x = local("x")], global($N))], equal(add(inter(joinRef(global($N)), joinRef($_x)), constant(0)), joinRef($_x))));
+assert(equal(add(diff(joinRef(global($N)), joinRef(global($c))), constant(0)), constant(3)));
+assert(equal(add(constant(2), constant(3)), constant(5)));
