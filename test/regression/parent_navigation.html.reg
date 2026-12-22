@@ -31,7 +31,7 @@ a[href$='Ambiguous name'] {color: yellow}
     <div class="indent">
     <span class="claferDecl" id="claferC">claferC</span>
       <div class="indent">
-      <span class="keyword">[</span> <span class="keyword">parent</span>.claferC.<span class="keyword">parent</span> <span class="keyword">]</span></div>
+      <span class="keyword">[</span> <span class="keyword">parent</span>.<a href="#claferC"><span class="reference">claferC</span></a>.<span class="keyword">parent</span> <span class="keyword">]</span></div>
       <div class="indent">
       <span class="keyword">[</span> <span class="keyword">parent</span>.<a href="#claferC"><span class="reference">claferC</span></a> <span class="keyword">]</span></div>
     </div>

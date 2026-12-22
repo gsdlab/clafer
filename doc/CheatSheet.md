@@ -434,6 +434,29 @@ product <numeric expression>
 # <set expression>
 ```
 
+An integer collection used in arithmetic is converted to the sum of its distinct
+values. An absent optional integer therefore contributes `0`, including in
+multiplication. This does not turn an empty collection into a present zero:
+with `[ no a ]`, `[ a = 0 ]` is false, while `[ a + 0 = 0 ]` is true.
+
+Explicit `sum` and `product` aggregate reference occurrences. An absent reference
+contributes no occurrence; an empty sum is `0` and an empty product is `1`.
+For `a -> integer ? = 2` and `b -> integer ? = 3`:
+
+| Present references | `a + b` | `a * b` | `product (a ++ b)` |
+| --- | ---: | ---: | ---: |
+| neither | 0 | 0 | 1 |
+| only `a` | 2 | 0 | 2 |
+| only `b` | 3 | 0 | 3 |
+| both | 5 | 6 | 6 |
+
+Use `product (a ++ b)` to multiply only present values (Choco and Z3; Alloy does
+not support `product`). Repeated reference targets count once in implicit
+arithmetic conversion but once per reference occurrence in explicit aggregates.
+These are the accepted [integer-set conversion](https://github.com/kbak/clafer-semantics/blob/b87c1425494c22c3456b8ec80129531141d2b738/docs/behavioral-structure.md#integer-set-conversion)
+and [aggregate rules](https://github.com/kbak/clafer-semantics/blob/b87c1425494c22c3456b8ec80129531141d2b738/docs/behavioral-structure.md#aggregates-and-extrema),
+resolving the missing-value question in [#65](https://github.com/gsdlab/clafer/issues/65).
+
 ### String expressions
 
 `<string expression>`:
@@ -477,6 +500,11 @@ if <boolean expression> then <set expression> else <set expression>
 
 `this` is a singleton set referring to an instance of the context clafer.
 `parent` is a relation from the context clafer to its parent.
+
+Navigation preserves absence: `x.k.parent` contains only instances of `x` that
+have a `k`. When `x.k` is empty, its parent set is empty too. A union such as
+`(x ++ y).k.parent` selects whichever of `x` and `y` actually have a `k`.
+
 `dref` is a relation from the context reference clafer to its target set.
 `root` is the parent of the instances of the top-level clafers. It is synthetic: a navigation from it is a navigation from the top level, so in a top-level clafer `b`, `parent.a` is `root.a`, i.e., the top-level clafer `a`. `some root` holds and `#root` is 1, but `root` cannot be used as a set otherwise. The parent of a set of instances of a top-level clafer, e.g., `a.parent` for `a ?`, is the root when an instance exists and empty otherwise: `some a.parent` is `some a`, and `a.parent.c` is `c` when `a` exists. In an abstract clafer whose subclafers are at the top level and nested, the parent of `this` is the root for the instances of the top-level ones.
 `clafer` is the set of all instances of all clafers, the root excluded: the union of the clafers that have no super clafer, nested ones included (static models only).

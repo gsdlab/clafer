@@ -11,7 +11,7 @@ one sig claferB
 
 one sig claferC
 {}
-{ some this.~@r_claferC
+{ some ((this.~@r_claferC).@r_claferC).~@r_claferC
   some (this.~@r_claferC).@r_claferC }
 
 one sig Person

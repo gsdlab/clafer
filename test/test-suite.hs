@@ -614,6 +614,27 @@ case_ExplicitDrefNavigation = do
         Right _ -> return ()
         Left errs' -> assertFailure $ show errs'
 
+-- #148: a downward navigation followed by parent filters out owners with no child.
+-- Desugaring has neither resolved names nor effective cardinalities to prove totality.
+case_ParentNavigationPreservesChildren :: Assertion
+case_ParentNavigationPreservesChildren = do
+    forM_ [False, True] $ \core' ->
+      forM_ [ (unlines ["x", "  k ?", "[ no x.k ]", "[ x.k.parent = x ]"], "x.k.parent")
+            , (unlines ["abstract A", "  k ?", "x : A", "y : A", "[ (x ++ y).k.parent = x ]"], ".k.parent")
+            , (unlines ["xor x", "  k", "  other", "[ no x.k.parent ]"], "x.k.parent")
+            , (unlines ["x", "  k ?", "    leaf", "[ no x.k.leaf.parent.parent ]"], "x.k.leaf.parent.parent")
+            , (unlines ["x", "  k ?", "[ all p : x | no p.k.parent ]"], "p.k.parent")
+            ] $ \(source, path) ->
+        case compileOneFragment defaultClaferArgs{mode = [Clafer, Alloy, Choco], core = core'} source of
+          Left errs' -> assertFailure $ show errs'
+          Right results -> do
+            let explicit = outputCode $ fromJust $ Map.lookup Clafer results
+                choco = outputCode $ fromJust $ Map.lookup Choco results
+                alloy = outputCode $ fromJust $ Map.lookup Alloy results
+            (path `isInfixOf` explicit) @? explicit
+            ("joinParent(" `isInfixOf` choco) @? choco
+            ("~@r_" `isInfixOf` alloy) @? alloy
+
 -- The parent of an instance of a top-level clafer is the synthetic root, a navigation from which
 -- is a navigation from the top level (#112).
 case_ParentOfTopLevel :: Assertion

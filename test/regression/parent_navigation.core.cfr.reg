@@ -3,7 +3,7 @@
   0..* claferB 1..1 {
     [some this.parent]
     0..* claferC 1..1 {
-      [some this.parent]
+      [some this.parent.claferC.parent]
       [some this.parent.claferC]
     }
   }
