@@ -2,6 +2,8 @@
 
 * Reference targets accept negative literals and closed integer arithmetic, including within set expressions; division and remainder truncate toward zero. Unsupported targets and malformed superclass expressions report source-positioned diagnostics instead of internal errors, including through forward references. Adapted from Frank Zeyda’s Sigil-Logic declaration fixes, with regression coverage ([#144](https://github.com/gsdlab/clafer/pull/144)).
 
+* `--add-graph` inserts a diagram even without an HTML graph directive. Missing or failing Graphviz produces a warning and preserves the HTML without partial SVG; explicitly requested backend validation still fails when its tool fails. Adapted from Frank Zeyda’s [Sigil-Logic fix](https://github.com/Sigil-Logic/clafer/commit/6619991f6ad3fad0572f7d8f0dc9edb558d5a7a8) ([#143](https://github.com/gsdlab/clafer/pull/143)).
+
 ##### Clafer Version 0.6.1, Dec 22, 2026
 
 * `-m html` shows the escapes, `[alloy| ... |]` and `[choco| ... |]`, as written, with their lines and indentation, where they are in the model: `<pre class="escape">`, styled by the new `.escape` rule of `clafer.css` (gsdlab/claferwiki#15). They are a part of the model, so they are shown also without `--add-comments`. A `//` or `/*` in an escape is no longer taken for a comment. The HTML regressions have the new CSS rule, and `escapes` and `unicode_text` their escapes. Test case `HtmlEscapes`.

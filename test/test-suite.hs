@@ -47,6 +47,7 @@ import System.Directory (createDirectoryIfMissing, createDirectoryLink, createFi
 import Suite.SimpleScopeAnalyser
 import Suite.Redefinition
 import Suite.TypeSystem
+import Suite.Graphviz (graphvizTests)
 import Suite.UnicodeIO (unicodeIOTests)
 import Functions
 import Test.Tasty
@@ -58,7 +59,8 @@ tg_Main_Test_Suite = $(testGroupGenerator)
 
 main :: IO ()
 main = defaultMain $ testGroup "Tests"
-    [ unicodeIOTests
+    [ graphvizTests
+    , unicodeIOTests
     , tg_Test_Suite_TypeSystem
     , tg_Test_Suite_Redefinition
     , tg_Main_Test_Suite
