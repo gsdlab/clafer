@@ -1419,7 +1419,24 @@ case_LetCapture = do
     sumRefUnionChoco <- outOf Choco False [ "a -> integer = 1", "b -> integer = 2", "[ let s = (a ++ b) in sum s = 3 ]" ]
     ("add(sum(global($a)), sum(global($b)))" `isInfixOf` sumRefUnionChoco) @? sumRefUnionChoco
     sumTemporalAlloy <- outOf Alloy False [ "xs -> integer 2", "[ initially (let s = xs.dref in X (sum s = 3)) ]" ]
-    ("sum temp :" `isInfixOf` sumTemporalAlloy && "| temp)" `isInfixOf` sumTemporalAlloy) @? sumTemporalAlloy
+    all (`isInfixOf` sumTemporalAlloy) ["(sum temp : alive_xs | temp.@xs_ref) | after (capture_", " = 3)"] @? sumTemporalAlloy
+    -- repeated values are kept (#132): the sum is that of the expression, not of the captured set
+    let frozenSum = "(sum temp : alive_v | temp.@v_ref)"
+        vs c = [ "v ->> integer 2", "[ initially (" ++ c ++ ") ]" ]
+    substituted <- outOf Alloy False $ vs "sum v.dref = 2"
+    (frozenSum `isInfixOf` substituted) @? substituted
+    forM_ [ "let old = v.dref in sum old = 2"
+          , "let old = v.dref in X (sum old = 2)"
+          , "let old = v.dref in let again = old in X (sum again = 2)"
+          , "sum (let old = v.dref in old) = 2" ] $ \c -> do
+      a <- outOf Alloy False $ vs c
+      (frozenSum `isInfixOf` a && not ("| temp)" `isInfixOf` a) && not ("+ root" `isInfixOf` a)) @? (c ++ ":\n" ++ a)
+    -- the set and its sum are both captured when both are used
+    setAndSum <- outOf Alloy False $ vs "let old = v.dref in X (old = 1 && sum old = 2)"
+    all (`isInfixOf` setAndSum) [frozenSum, "+ root", "& Int"] @? setAndSum
+    -- a union with a captured set
+    unionSum <- outOf Alloy False $ vs "let old = v.dref in X (sum (old ++ v.dref) = 2)"
+    (".plus[" ++ frozenSum ++ "]") `isInfixOf` unionSum @? unionSum
     -- Optimization objectives enforce strict let RHS definedness in Choco
     objBadChoco <- outOf Choco False [ "a -> integer = 1", "<< minimize (let bad = 1 / 0 in a.dref) >>" ]
     ("Constraint(equal(constant(0), constant(1)));" `isInfixOf` objBadChoco && "min(joinRef(global($a)));" `isInfixOf` objBadChoco) @? objBadChoco
