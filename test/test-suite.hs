@@ -1444,6 +1444,54 @@ case_LetCapture = do
     fixpoint [ "abstract Val -> integer := let v = 1 in v + 1", "x : Val" ]
     rejected "at most one element" [ "abstract Val -> integer := let v = (1 ++ 2) in v", "x : Val" ]
 
+-- Set-aggregate regressions inspired by Sigil-Logic/clafer #47, adapted to
+-- current value-set semantics (difference/intersection remove duplicate values).
+case_SetAggregateValues :: Assertion
+case_SetAggregateValues = do
+  let source = unlines
+        [ "abstract N ->> integer", "a : N = 3", "b : N = 3", "c : N = 1"
+        , "[ sum (N -- c) = 3 ]", "[ sum (N ** a) = 3 ]"
+        , "[ sum ((a ++ b) -- c) = 3 ]", "[ sum (N -- N) = 0 ]"
+        , "[ sum (a ++ b) = 6 ]", "[ product (a ++ b) = 9 ]"
+        , "[ product ((N -- a).ref) = 3 ]"
+        , "[ all x : N | sum (N ** x) = x ]"
+        , "[ let values = N -- c in sum values = 3 ]"
+        , "[ sum (2 + 3) = 5 ]"
+        ]
+  case compileOneFragment defaultClaferArgs{mode = [Choco]} source of
+    Left errors -> assertFailure $ show errors
+    Right results -> case Map.lookup Choco results of
+      Just result@CompilerResult{} -> do
+        let js = outputCode result
+        assertBool js ("add(diff(" `isInfixOf` js)
+        assertBool js ("add(inter(" `isInfixOf` js)
+        assertBool js (not $ "sum(diff(joinRef" `isInfixOf` js)
+      _ -> assertFailure "No Choco output"
+
+case_UnsupportedValueSetProducts :: Assertion
+case_UnsupportedValueSetProducts = do
+  let declarations = unlines ["abstract N ->> integer", "a : N = 3", "b : N = 3", "c : N = 1"]
+      products = [ "product (N -- c)", "product (N ** a)"
+                 , "let values = N -- c in product values"
+                 , "let values = N ** a in product values"
+                 , "product ((N -- c) ++ a)"
+                 , "product (if some a then N -- c else a)"
+                 ]
+  forM_ products $ \term ->
+    forM_ ["[ " ++ term ++ " = 3 ]", "assert [ " ++ term ++ " = 3 ]",
+           "<< maximize (" ++ term ++ ") >>"] $ \context ->
+      case compileOneFragment defaultClaferArgs{mode = [Choco, Clafer, Html, Graph]}
+             (declarations ++ context ++ "\n") of
+        Left errors -> assertFailure $ show errors
+        Right results -> do
+          case Map.lookup Choco results of
+            Just NoCompilerResult{reason = message} ->
+              assertBool message ("Cannot take the product of this value set" `isInfixOf` message)
+            _ -> assertFailure "Unsupported product generated Choco code"
+          forM_ [Clafer, Html, Graph] $ \m -> case Map.lookup m results of
+            Just CompilerResult{} -> return ()
+            _ -> assertFailure $ "Missing output for " ++ show m
+
 -- Deduplicating implicit presence avoids 2^n blowup on long Boolean shorthand chains, and
 -- sum/product accept double (and double ++ integer) without splitting unions.
 case_BooleanShorthandAndDoubleAggregates :: Assertion
@@ -1643,26 +1691,3 @@ case_FlattenInheritanceKeepUnused = do
                 superOf "r2__2" iMod >>= (@?= [])
             Nothing -> assertFailure "Missing IR"
 
--- Set-aggregate regressions inspired by Sigil-Logic/clafer #47, adapted to
--- current value-set semantics (difference/intersection remove duplicate values).
-case_SetAggregateValues :: Assertion
-case_SetAggregateValues = do
-  let source = unlines
-        [ "abstract N ->> integer", "a : N = 3", "b : N = 3", "c : N = 1"
-        , "[ sum (N -- c) = 3 ]", "[ sum (N ** a) = 3 ]"
-        , "[ sum ((a ++ b) -- c) = 3 ]", "[ sum (N -- N) = 0 ]"
-        , "[ sum (a ++ b) = 6 ]", "[ product (a ++ b) = 9 ]"
-        , "[ product ((N -- a).ref) = 3 ]"
-        , "[ all x : N | sum (N ** x) = x ]"
-        , "[ let values = N -- c in sum values = 3 ]"
-        , "[ sum (2 + 3) = 5 ]"
-        ]
-  case compileOneFragment defaultClaferArgs{mode = [Choco]} source of
-    Left errors -> assertFailure $ show errors
-    Right results -> case Map.lookup Choco results of
-      Just result@CompilerResult{} -> do
-        let js = outputCode result
-        assertBool js ("add(diff(" `isInfixOf` js)
-        assertBool js ("add(inter(" `isInfixOf` js)
-        assertBool js (not $ "sum(diff(joinRef" `isInfixOf` js)
-      _ -> assertFailure "No Choco output"
