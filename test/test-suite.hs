@@ -1661,3 +1661,54 @@ case_FlattenInheritanceKeepUnused = do
                 superOf "r1__2" iMod >>= (@?= [])
                 superOf "r2__2" iMod >>= (@?= [])
             Nothing -> assertFailure "Missing IR"
+
+-- Regressions adapted from Sigil-Logic/clafer a13f1a4, 08cf2c5 and 25dd600.
+case_DeclarationTargetConstants :: Assertion
+case_DeclarationTargetConstants = do
+  let source = unlines
+        [ "a -> (1 - 2)", "b -> ((-7) / 2)", "c -> ((-7) % 2)"
+        , "d -> (-1) ++ (2 * 3)", "e -> (-(-1))"
+        , "g -> ((1 - 2) * (-(2 + 1)))"
+        ]
+  forM_ [Alloy, AlloyLtl, Choco, Clafer, Html, Graph] $ \m ->
+    case compileOneFragment defaultClaferArgs{mode = [m], keep_unused = True} source of
+      Left errors -> assertFailure $ show (m, errors)
+      Right results -> forM_ (Map.elems results) $ \r ->
+        assertBool (show m) (not $ null $ outputCode r)
+  let Just (ir, _, _) = cIr $ claferEnv $ getCompilerResult source
+      values = [ n | PExp{_exp = IInt n} <- universeOn biplate ir ]
+  forM_ [-3, -1, 1, 3, 6] $ \n -> assertBool (show values) (n `elem` values)
+
+case_DeclarationTargetDiagnostics :: Assertion
+case_DeclarationTargetDiagnostics = do
+  let badTargets = ["1 / 0", "1 % 0", "y + 1", "1.5 + 1.5", "-(1 ++ 2)"]
+  forM_ [False, True] $ \skip -> forM_ badTargets $ \target ->
+    case compileOneFragment defaultClaferArgs{skip_resolver = skip}
+           ("y -> integer\nx -> (" ++ target ++ ")\n") of
+      Left [SemanticErr ErrPos{modelPos = Pos line column} message] -> do
+        line @?= 2
+        assertBool "position in target" (column >= 7)
+        assertBool message ("Arithmetic in a reference target" `isInfixOf` message)
+      r -> assertFailure $ either show (const "invalid target compiled") r
+  forM_ ["A ++ B", "1 + 2", "sum A"] $ \target ->
+    case compileOneFragment defaultClaferArgs ("abstract A\nabstract B\nx : (" ++ target ++ ")\n") of
+      Left [SemanticErr ErrPos{modelPos = Pos line column} message] -> do
+        line @?= 3
+        assertBool "position in super" (column >= 6)
+        assertBool message ("A super must be the name" `isInfixOf` message)
+      r -> assertFailure $ either show (const "invalid super compiled") r
+
+case_UnsupportedReferenceTargets :: Assertion
+case_UnsupportedReferenceTargets = do
+  forM_ [False, True] $ \skip ->
+    forM_ ["sum 1", "min 1", "if 1 = 1 then 1 else 2", "#y",
+           "1 ++ (sum 1)", "(min 1) ** 1"] $ \target ->
+      -- A forward reference must not let name lookup reach the malformed target first.
+      forM_ ["", "earlier -> x\n"] $ \prefix ->
+        case compileOneFragment defaultClaferArgs{skip_resolver = skip}
+               (prefix ++ "y 3\nx -> (" ++ target ++ ")\n") of
+          Left [SemanticErr ErrPos{modelPos = Pos line column} message] -> do
+            line @?= if null prefix then 2 else 3
+            assertBool "position in target" (column >= 7)
+            message @?= "A reference's target must be a name, a path or a set expression"
+          r -> assertFailure $ either show (const "unsupported target compiled") r

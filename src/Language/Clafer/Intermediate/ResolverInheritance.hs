@@ -174,7 +174,8 @@ resolveNSuper allClafers ancestors' abstractClafers _ clafer (Just (PExp _ pid' 
       (e : _) -> return e
       [] -> throwError $ SemanticErr pos' $ "No superclafer found: " ++ _ident c
               ++ " has no child " ++ n ++ ", neither its own nor an inherited one, for " ++ path'
-resolveNSuper _ _ _ _ _ x = return (x, Nothing)
+resolveNSuper _ _ _ _ _ (Just p) = throwError $ SemanticErr (_inPos p)
+  "A super must be the name of an abstract clafer or a path to it, e.g., Person.Head"
 
 -- | The abstract supers of the clafer, nearest first. A super is found by its
 -- uid when resolved, or by its name when it is unique.
