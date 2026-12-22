@@ -26,6 +26,8 @@
 --   * In temporal models ('lowerTemporalLets'), non-rigid sets are frozen into finite tuples of
 --     first-order atom variables bounded by the model scopes, using a disjoint padding atom
 --     (@0@ for clafers, @root@ for integers) so empty sets are represented without set quantifiers.
+--     A tuple of atoms cannot repeat a primitive value, so a @sum@ or @product@ over the bound
+--     name uses the aggregate of the right-hand side, frozen beside the set where the @let@ is.
 --   * In static models ('lowerStaticLets'), every expression evaluates in the single state, so
 --     @let@ values are bound lexically (with capture-avoiding quantifier renaming) while strict
 --     right-hand side definedness is still conjoined into the enclosing constraint.
@@ -49,7 +51,14 @@ import Language.Clafer.Intermediate.Intclafer
 data Binding = Binding
   { bValue :: PExp
   , bBound :: Integer
+    -- | The frozen @sum@ and @product@ of the value with its repeated primitive values, by operator;
+    --   only those that the body uses, and only if the value can have several elements.
+  , bAggregates :: Map.Map String PExp
   }
+
+-- | The binding of a quantified variable: one element.
+elementBinding :: PExp -> Binding
+elementBinding v = Binding v 1 Map.empty
 
 data LetState = LetState
   { taken :: Set.Set String
@@ -176,6 +185,34 @@ normalizeAgg at aggOp arg = case _exp arg of
   scalarOps = [iPlus, iSub, iMul, iDiv, iRem, iMin, iCSet, iSumSet, iProdSet, iMaximum, iMinimum]
   go = normalizeAgg at aggOp
 
+-- | Whether the lowered expression uses the generated variable.
+usedIn :: String -> PExp -> Bool
+usedIn name e = name `elem` [ _sident i | i@IClaferId{} <- universeOn biplate e ]
+
+-- | Whether the elements of the set bound to the name, with their repetitions, are elements of the
+--   expression: it is the name, or a union, a conditional or a @let@ of it.
+passesOn :: String -> PExp -> Bool
+passesOn name PExp{_exp = e} = case e of
+  IClaferId _ sid _ b -> isLocalRef b && sid == name
+  IFunExp op' [a, b] | op' == iUnion -> passesOn name a || passesOn name b
+  IFunExp op' [_, a, b] | op' == iIfThenElse -> passesOn name a || passesOn name b
+  ILet n val body' -> (n /= name && passesOn name body') || (passesOn name val && passesOn n body')
+  _ -> False
+
+-- | Whether the expression has the aggregate, @sum@ or @product@, of the set bound to the name.
+aggregates :: String -> String -> PExp -> Bool
+aggregates aggOp name PExp{_exp = e} = case e of
+  IFunExp op' args -> (op' == aggOp && any (passesOn name) args) || any (aggregates aggOp name) args
+  ILet n val body' -> aggregates aggOp name val
+    || (n /= name && aggregates aggOp name body')
+    || (passesOn name val && aggregates aggOp n body')
+  IDeclPExp _ ds body' -> inDecls ds body'
+  _ -> False
+  where
+  inDecls [] body' = aggregates aggOp name body'
+  inDecls (IDecl _ names dom : rest) body' =
+    aggregates aggOp name dom || (name `notElem` names && inDecls rest body')
+
 -- -----------------------------------------------------------------------------
 -- Static Alloy let lowering (single state; no tuple freezing needed)
 
@@ -270,18 +307,9 @@ lowerConstraintTemporal uidMap scopes p = do
     IClaferId _ sid _ b | isLocalRef b, Just bnd <- Map.lookup sid env -> return (bValue bnd)
     ILet n val body' ->
       if _iType q == Just TBoolean
-        then bind q n val env (value body')
-        else do
-          resName <- fresh
-          let res = localP q (_iType q) resName
-              dom = localP q (_iType q) (if isPrimType (_iType q) then "Int" else "(univ - Int)")
-          compBody <- bind q n val env $ \inner -> do
-            vb <- value body' inner
-            return $ boolP q iIn [res, vb]
-          return $ opP q (_iType q) iComprehension [res, dom, compBody]
-    IFunExp op' [arg] | op' `elem` [iSumSet, iProdSet] -> do
-      arg' <- value arg env
-      return $ normalizeAgg q op' arg'
+        then bind q n val body' env (value body')
+        else comprehension q n val body' env (value body')
+    IFunExp op' [arg] | op' `elem` [iSumSet, iProdSet] -> aggregate q op' arg env
     IFunExp op' args -> do
       args' <- mapM (`value` env) args
       return q{_exp = IFunExp op' args'}
@@ -291,23 +319,74 @@ lowerConstraintTemporal uidMap scopes p = do
       return q{_exp = IDeclPExp quant' ds' body''}
     _ -> return q
 
+  -- the elements of a let that is not Boolean: those that are in the value for its captures
+  comprehension :: PExp -> String -> PExp -> PExp -> Map.Map String Binding
+                -> (Map.Map String Binding -> LetM PExp) -> LetM PExp
+  comprehension q n val body' env cont = do
+    resName <- fresh
+    let res = localP q (_iType q) resName
+        dom = localP q (_iType q) (if isPrimType (_iType q) then "Int" else "(univ - Int)")
+    compBody <- bind q n val body' env $ \inner -> do
+      vb <- cont inner
+      return $ boolP q iIn [res, vb]
+    return $ opP q (_iType q) iComprehension [res, dom, compBody]
+
+  -- the sum or product of the argument, with the repetitions of the values bound by let
+  aggregate :: PExp -> String -> PExp -> Map.Map String Binding -> LetM PExp
+  aggregate at aggOp arg env = case _exp arg of
+    IClaferId _ sid _ b
+      | isLocalRef b, Just frozen <- Map.lookup sid env >>= Map.lookup aggOp . bAggregates -> return frozen
+    IFunExp op' [a, b] | op' == iUnion -> do
+      a' <- aggregate at aggOp a env
+      b' <- aggregate at aggOp b env
+      return $ opP at (_iType at) (if aggOp == iSumSet then iPlus else iMul) [a', b']
+    IFunExp op' [c, a, b] | op' == iIfThenElse -> do
+      c' <- value c env
+      a' <- aggregate at aggOp a env
+      b' <- aggregate at aggOp b env
+      return $ opP at (_iType at) iIfThenElse [c', a', b']
+    ILet n val body' -> comprehension at n val body'' env (value body'')
+      where body'' = at{_exp = IFunExp aggOp [body']}
+    _ -> normalizeAgg at aggOp <$> value arg env
+
   lowerDecls :: PExp -> [IDecl] -> Map.Map String Binding -> LetM ([IDecl], Map.Map String Binding)
   lowerDecls _ [] env = return ([], env)
   lowerDecls at (IDecl disj names dom : rest) env = do
     dom' <- value dom env
     (names', env') <- foldM (\(acc, e') name -> do
       r <- fresh
-      return (acc ++ [r], Map.insert name (Binding (localP at (_iType dom) r) 1) e')) ([], env) names
+      return (acc ++ [r], Map.insert name (elementBinding (localP at (_iType dom) r)) e')) ([], env) names
     (rest', finalEnv) <- lowerDecls at rest env'
     return (IDecl disj names' dom' : rest', finalEnv)
 
-  bind :: PExp -> String -> PExp -> Map.Map String Binding -> (Map.Map String Binding -> LetM PExp) -> LetM PExp
-  bind _ name val env cont =
-    freeze val env $ \captured cnt ->
-      cont (Map.insert name (Binding captured cnt) env)
+  -- binds the name to the frozen value for the continuation, which lowers the body
+  bind :: PExp -> String -> PExp -> PExp -> Map.Map String Binding -> (Map.Map String Binding -> LetM PExp) -> LetM PExp
+  bind at name val body' env cont =
+    freeze (not $ null ops) val env $ \captured cnt ->
+      let used = [ op' | cnt /= 0, cnt /= 1, op' <- ops ]
+      in freezeAggregates at used val env Map.empty $ \frozen ->
+           cont (Map.insert name (Binding captured cnt frozen) env)
+    where ops = [ op' | op' <- [iSumSet, iProdSet], aggregates op' name body' ]
 
-  freeze :: PExp -> Map.Map String Binding -> (PExp -> Integer -> LetM PExp) -> LetM PExp
-  freeze source env cont = do
+  -- an aggregate has one value, so a variable over it holds its value in the current state
+  freezeAggregates :: PExp -> [String] -> PExp -> Map.Map String Binding -> Map.Map String PExp
+                   -> (Map.Map String PExp -> LetM PExp) -> LetM PExp
+  freezeAggregates _ [] _ _ acc cont = cont acc
+  freezeAggregates at (aggOp : rest) source env acc cont = do
+    evaluated <- aggregate source aggOp source env
+    if rigid evaluated
+      then freezeAggregates at rest source env (Map.insert aggOp evaluated acc) cont
+      else do
+        name <- fresh
+        let var' = localP at (_iType source) name
+        res <- freezeAggregates at rest source env (Map.insert aggOp var' acc) cont
+        return $ if isTrueP res || not (name `usedIn` res)
+          then res
+          else quantP at ISome [IDecl False [name] (opP at (_iType source) iValue [evaluated])] res
+
+  -- whether the body has an aggregate of the set, and may use only that, not the set
+  freeze :: Bool -> PExp -> Map.Map String Binding -> (PExp -> Integer -> LetM PExp) -> LetM PExp
+  freeze aggregated source env cont = do
     evaluated <- value source env
     let cnt = bound source env
         at = source
@@ -316,7 +395,7 @@ lowerConstraintTemporal uidMap scopes p = do
       else if cnt < 0
         then case _exp source of
           IFunExp op' args | op' `elem` [iUnion, iDifference, iIntersection, iIfThenElse] ->
-            freezeArgs source op' args env [] cont
+            freezeArgs aggregated source op' args env [] cont
           _ -> error "AlloyLet: cannot bound the value captured by let"
         else if _iType evaluated == Just TBoolean
           then do
@@ -342,17 +421,17 @@ lowerConstraintTemporal uidMap scopes p = do
                   then opP at (_iType evaluated) iIntersection [captured0, localP at (_iType evaluated) "Int"]
                   else captured0
             res <- cont captured cnt
-            return $ if isTrueP res
+            return $ if isTrueP res || aggregated && not (any (`usedIn` res) names)
               then res
               else quantP at ISome [IDecl False names dom] (andP at (boolP at iEq [captured, frozenRhs]) res)
 
-  freezeArgs :: PExp -> String -> [PExp] -> Map.Map String Binding -> [PExp]
+  freezeArgs :: Bool -> PExp -> String -> [PExp] -> Map.Map String Binding -> [PExp]
              -> (PExp -> Integer -> LetM PExp) -> LetM PExp
-  freezeArgs source op' [] _ acc cont =
+  freezeArgs _ source op' [] _ acc cont =
     cont source{_exp = IFunExp op' (reverse acc)} (-1)
-  freezeArgs source op' (arg : rest) env acc cont =
-    freeze arg env $ \captured _ ->
-      freezeArgs source op' rest env (captured : acc) cont
+  freezeArgs aggregated source op' (arg : rest) env acc cont =
+    freeze aggregated arg env $ \captured _ ->
+      freezeArgs aggregated source op' rest env (captured : acc) cont
 
   defined :: PExp -> Map.Map String Binding -> Bool -> LetM PExp
   defined q@PExp{_exp = e} env strict
@@ -360,7 +439,7 @@ lowerConstraintTemporal uidMap scopes p = do
     | otherwise = case e of
         ILet n val body' -> do
           dVal <- defined val env True
-          dBody <- bind q n val env (\inner -> defined body' inner strict)
+          dBody <- bind q n val body' env (\inner -> defined body' inner strict)
           return $ andP q dVal dBody
         IDeclPExp _ ds@(_:_) body' -> definedQuant q ds body' env strict
         IDeclPExp _ [] body' -> defined body' env strict
@@ -392,7 +471,7 @@ lowerConstraintTemporal uidMap scopes p = do
     vDom <- value dom env
     (names', inner) <- foldM (\(acc, e') name -> do
       r <- fresh
-      return (acc ++ [r], Map.insert name (Binding (localP q (_iType dom) r) 1) e')) ([], env) names
+      return (acc ++ [r], Map.insert name (elementBinding (localP q (_iType dom) r)) e')) ([], env) names
     dRest <- definedQuant q rest body' inner strict
     let req
           | isTrueP dRest = dRest
@@ -422,7 +501,7 @@ lowerConstraintTemporal uidMap scopes p = do
           | sid `elem` ["Int", "int", "integer", "string"] -> -1
           | otherwise -> extentBound Set.empty sid
         ILet n val body' ->
-          bound body' (Map.insert n (Binding val (bound val env)) env)
+          bound body' (Map.insert n (Binding val (bound val env) Map.empty) env)
         IFunExp op' args -> case (op', args) of
           (o, [a, b]) | o == iUnion        -> unionBound (bound a env) (bound b env)
           (o, [a, b]) | o == iIntersection -> intersectionBound (bound a env) (bound b env)
