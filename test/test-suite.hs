@@ -1678,3 +1678,18 @@ case_DeclarationTargetDiagnostics = do
         assertBool "position in super" (column >= 6)
         assertBool message ("A super must be the name" `isInfixOf` message)
       r -> assertFailure $ either show (const "invalid super compiled") r
+
+case_UnsupportedReferenceTargets :: Assertion
+case_UnsupportedReferenceTargets = do
+  forM_ [False, True] $ \skip ->
+    forM_ ["sum 1", "min 1", "if 1 = 1 then 1 else 2", "#y",
+           "1 ++ (sum 1)", "(min 1) ** 1"] $ \target ->
+      -- A forward reference must not let name lookup reach the malformed target first.
+      forM_ ["", "earlier -> x\n"] $ \prefix ->
+        case compileOneFragment defaultClaferArgs{skip_resolver = skip}
+               (prefix ++ "y 3\nx -> (" ++ target ++ ")\n") of
+          Left [SemanticErr ErrPos{modelPos = Pos line column} message] -> do
+            line @?= if null prefix then 2 else 3
+            assertBool "position in target" (column >= 7)
+            message @?= "A reference's target must be a name, a path or a set expression"
+          r -> assertFailure $ either show (const "unsupported target compiled") r

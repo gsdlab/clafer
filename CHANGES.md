@@ -1,3 +1,7 @@
+##### Clafer Version 0.6.2, Unreleased
+
+* Reference targets accept negative literals and closed integer arithmetic, including within set expressions; division and remainder truncate toward zero. Unsupported targets and malformed superclass expressions report source-positioned diagnostics instead of internal errors, including through forward references. Adapted from Frank Zeyda’s Sigil-Logic declaration fixes, with regression coverage ([#144](https://github.com/gsdlab/clafer/pull/144)).
+
 ##### Clafer Version 0.6.1, Dec 22, 2026
 
 * `-m html` shows the escapes, `[alloy| ... |]` and `[choco| ... |]`, as written, with their lines and indentation, where they are in the model: `<pre class="escape">`, styled by the new `.escape` rule of `clafer.css` (gsdlab/claferwiki#15). They are a part of the model, so they are shown also without `--add-comments`. A `//` or `/*` in an escape is no longer taken for a comment. The HTML regressions have the new CSS rule, and `escapes` and `unicode_text` their escapes. Test case `HtmlEscapes`.

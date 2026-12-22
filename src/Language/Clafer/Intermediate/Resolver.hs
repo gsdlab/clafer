@@ -57,14 +57,29 @@ resolveModule    args'         imodule =
 checkReferenceTargets :: IModule -> Resolve ()
 checkReferenceTargets imodule =
   forM_ (universeOn biplate imodule :: [IClafer]) $ \c ->
-    forM_ (_reference c) $ \ref ->
+    forM_ (_reference c) $ \ref -> do
       forM_ (filter arithmetic $ reverse $ universeOf uniplate $ _ref ref) $ \node ->
         throwError $ SemanticErr (_inPos node)
           "Arithmetic in a reference target must be closed integer arithmetic with a nonzero divisor"
+      checkTarget (_ref ref)
   where
     arithmetic PExp{_exp = IFunExp op args} =
       (op == iMin && length args == 1) || (op `elem` arithBinOps && length args == 2)
     arithmetic _ = False
+
+    -- Match the target shapes understood by getRefIds before any resolver uses it.
+    checkTarget node = case _exp node of
+      IClaferId{} -> return ()
+      IInt{} -> return ()
+      IDouble{} -> return ()
+      IDecimal{} -> return ()
+      IReal{} -> return ()
+      IStr{} -> return ()
+      IDeclPExp{_quant = ISome} -> return ()
+      IFunExp op [a, b] | op `elem` [".", "++", ",", "--", "**"] ->
+        mapM_ checkTarget [a, b]
+      _ -> throwError $ SemanticErr (_inPos node)
+        "A reference's target must be a name, a path or a set expression"
 
 
 -- | Name resolver
