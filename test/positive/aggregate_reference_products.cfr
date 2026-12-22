@@ -1,0 +1,7 @@
+// Aggregate regressions inspired by Sigil-Logic/clafer #47.
+abstract N ->> integer
+a : N = 3
+b : N = 3
+c : N = 1
+assert [ product (a ++ b) = 9 ]
+assert [ product ((N -- a).ref) = 3 ]

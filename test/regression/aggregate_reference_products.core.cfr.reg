@@ -1,0 +1,11 @@
+//# OPTIONS --explicit --core
+abstract 0..* N ->> int 0..* {}
+0..* a : N 1..1 {}
+[(some a) => (a.dref = 3)] // =, aggregate_reference_products.cfr:3:1
+0..* b : N 1..1 {}
+[(some b) => (b.dref = 3)] // =, aggregate_reference_products.cfr:4:1
+0..* c : N 1..1 {}
+[(some c) => (c.dref = 1)] // =, aggregate_reference_products.cfr:5:1
+
+assert [((product a.dref) * (product b.dref)) = 9]
+assert [(product (N -- a).dref) = 3]

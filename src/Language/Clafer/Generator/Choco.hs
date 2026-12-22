@@ -35,8 +35,28 @@ import Language.Clafer.Intermediate.Intclafer
 
 -- | Choco 3 code generation, with the given smallest and largest integers, if any, and the
 --   number of fractional digits of decimals, if given
-genCModule :: (IModule, GEnv) -> [(UID, Integer)] -> (Maybe Integer, Maybe Integer) -> Maybe Integer -> [Token] -> Result
-genCModule ir scopes intRange decimalDigits otherTokens' = jsModel $ chocoModel ir scopes intRange decimalDigits otherTokens'
+genCModule :: (IModule, GEnv) -> [(UID, Integer)] -> (Maybe Integer, Maybe Integer) -> Maybe Integer -> [Token] -> Either String Result
+genCModule ir scopes intRange decimalDigits otherTokens'
+    | all supportedElement (cmElements model) = Right $ jsModel model
+    | otherwise = Left "Cannot take the product of this value set in Choco: use references, x.ref, or a supported value bound by let"
+  where
+    model = chocoModel ir scopes intRange decimalDigits otherTokens'
+    supportedElement (CEClafer c) = all (supportedExp . lowerChocoConstraint) (ccRefConstraints c)
+                                   && all supportedElement (ccElements c)
+    supportedElement (CEConstraint _ e) = supportedExp $ lowerChocoConstraint e
+    supportedElement (CEAssert _ e) = supportedExp $ lowerChocoConstraint e
+    supportedElement (CEObjective _ e) = let (definition, value) = lowerChocoObjective e
+                                         in maybe True supportedExp definition && supportedExp value
+    supportedElement (CEInitializer _ _ e) = supportedExp $ lowerChocoConstraint e
+    -- A raw product left after normalization has no corresponding Choco operation.
+    supportedExp (CFun "productRaw" _) = False
+    supportedExp (CFun _ args) = all supportedExp args
+    supportedExp (CJoin e _) = supportedExp e
+    supportedExp (CJoinRef e) = supportedExp e
+    supportedExp (CJoinParent e) = supportedExp e
+    supportedExp (CQuant _ ds e) = all (\(CDecl _ _ d) -> supportedExp d) ds && supportedExp e
+    supportedExp (CLet _ v b) = supportedExp v && supportedExp b
+    supportedExp _ = True
 
 -- | The variable of a clafer: $ and its UID, e.g., $x for the clafer x, so that a clafer whose
 --   name is a function of chocosolver's API (e.g., join) or a word of JavaScript does not
@@ -223,6 +243,11 @@ normalizeRawAggs e = case e of
 
 normalizeChocoAgg :: String -> String -> Integer -> CExp -> CExp
 normalizeChocoAgg aggOp binOp neutral arg = case arg of
+    -- Adapted from Sigil-Logic/clafer #47: current semantics distinguish
+    -- reference occurrences from the distinct values of a difference/intersection.
+    -- Choco arithmetic sums an integer set; sum(set) instead expects references.
+    CFun op' _ | aggOp == "sum", op' `elem` ["diff", "inter"] -> CFun "add" [arg, CInt 0]
+    CFun op' _ | aggOp == "product", op' `elem` ["diff", "inter"] -> CFun "productRaw" [arg]
     CFun "union" [a, b]                    -> CFun binOp [go a, go b]
     CFun "ifThenElse" [c, t, e]            -> CFun "ifThenElse" [c, go t, go e]
     CJoinRef (CFun "union" [a, b])         -> CFun binOp [go (CJoinRef a), go (CJoinRef b)]

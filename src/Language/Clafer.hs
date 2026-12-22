@@ -829,10 +829,11 @@ generate =
         -- result for Choco
         ++ (if Choco `elem` modes
             then if hasNoRealLiterals && hasNoReferenceToReal && staticClaferSubset
-                 then [(Choco,
-                        CompilerResult {
+                 then [(Choco, case genCModule (chocoModule, genv{uidClaferMap = createUidIClaferMap chocoModule}) scopes (minint cargs, maxint cargs) (decimal_digits cargs) otherTokens' of
+                        Left message -> NoCompilerResult { reason = message }
+                        Right code -> CompilerResult {
                           extension = "js",
-                          outputCode = genCModule (chocoModule, genv{uidClaferMap = createUidIClaferMap chocoModule}) scopes (minint cargs, maxint cargs) (decimal_digits cargs) otherTokens',
+                          outputCode = code,
                           statistics = stats,
                           claferEnv  = env,
                           mappingToAlloy = [],
