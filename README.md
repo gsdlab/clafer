@@ -185,7 +185,7 @@ Development versions from branches `develop` should work well together but this 
 (As printed by `clafer --help`)
 
 ```
-Clafer v0.6.1.2026-12-15
+Clafer v0.6.1.2026-12-22
 
 clafer [OPTIONS] [FILE]
 
