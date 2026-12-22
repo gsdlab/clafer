@@ -6,6 +6,8 @@
 
 * Choco output sums the distinct values of numeric set differences and intersections, including nested and let-bound expressions, while preserving reference-occurrence sums and products. Unsupported products of numeric value sets report a diagnostic instead of generating invalid solver code. Adapted from Frank Zeyda’s Sigil-Logic aggregate fixes, with regression coverage ([#145](https://github.com/gsdlab/clafer/pull/145)).
 
+* GitHub Actions builds the compiler and runs its unit tests and backend regression checks, with pinned compiler, solver and Alloy versions. Adapted from Frank Zeyda’s Sigil-Logic CI work ([#146](https://github.com/gsdlab/clafer/pull/146)).
+
 ##### Clafer Version 0.6.1, Dec 22, 2026
 
 * `-m html` shows the escapes, `[alloy| ... |]` and `[choco| ... |]`, as written, with their lines and indentation, where they are in the model: `<pre class="escape">`, styled by the new `.escape` rule of `clafer.css` (gsdlab/claferwiki#15). They are a part of the model, so they are shown also without `--add-comments`. A `//` or `/*` in an escape is no longer taken for a comment. The HTML regressions have the new CSS rule, and `escapes` and `unicode_text` their escapes. Test case `HtmlEscapes`.
