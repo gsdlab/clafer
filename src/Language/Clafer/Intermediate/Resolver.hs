@@ -23,6 +23,10 @@
 module Language.Clafer.Intermediate.Resolver where
 
 import Control.Monad
+import Control.Monad.Except (throwError)
+import Control.Lens (universeOf, universeOn)
+import Data.Data.Lens (uniplate, biplate)
+import Language.ClaferT (CErr (SemanticErr))
 import Control.Monad.State
 import Data.List (mapAccumL)
 import qualified Data.Map as Map
@@ -41,10 +45,26 @@ import Language.Clafer.Intermediate.UIDs (assignUIDs)
 resolveModule :: ClaferArgs -> IModule -> Resolve (IModule, GEnv)
 resolveModule    args'         imodule =
   do
+    checkReferenceTargets imodule
     r <- resolveNModule $ nameModule (skip_resolver args') imodule
     resolveNamesModule =<< resolveOModule (rem' r)
   where
   rem' = if flatten_inheritance args' then resolveEModule else id
+
+
+-- Inspect the whole module before name lookup can navigate a forward reference.
+-- Residual arithmetic cannot be represented as a declaration target.
+checkReferenceTargets :: IModule -> Resolve ()
+checkReferenceTargets imodule =
+  forM_ (universeOn biplate imodule :: [IClafer]) $ \c ->
+    forM_ (_reference c) $ \ref ->
+      forM_ (filter arithmetic $ reverse $ universeOf uniplate $ _ref ref) $ \node ->
+        throwError $ SemanticErr (_inPos node)
+          "Arithmetic in a reference target must be closed integer arithmetic with a nonzero divisor"
+  where
+    arithmetic PExp{_exp = IFunExp op args} =
+      (op == iMin && length args == 1) || (op `elem` arithBinOps && length args == 2)
+    arithmetic _ = False
 
 
 -- | Name resolver
