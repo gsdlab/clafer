@@ -1,0 +1,52 @@
+# Adapted from Frank Zeyda's Sigil-Logic/clafer CI (6fec44d9, 8fc54a1a).
+# Use the current compiler's harness and the released upstream Java solver.
+name: Compiler regressions
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: compiler-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: haskell-actions/setup@cd0d9bdd65b20557f41bea4dbe43d0b5fbbfe553 # v2.11.0
+        with:
+          enable-stack: true
+          stack-version: '3.11.1'
+          stack-no-global: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.stack
+          key: ${{ runner.os }}-clafer-stack-${{ hashFiles('stack.yaml', 'clafer.cabal') }}
+          restore-keys: ${{ runner.os }}-clafer-stack-
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gsdlab/chocosolver
+          ref: 7b190027b0eaacedf8be7dddcf60f40c944f94d7 # 0.6.1
+          path: .ci-chocosolver
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: .ci-chocosolver/**/pom.xml
+      - name: Install graph validator and GHC system libraries
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends graphviz libgmp-dev libtinfo6
+      - name: Build the solver used by compiler validation
+        working-directory: .ci-chocosolver
+        run: mvn -B -ntp -pl solver -am -DskipTests package
+      - name: Install the validator
+        run: cp .ci-chocosolver/solver/target/clafersg-0.6.1-jar-with-dependencies.jar clafersg.jar
+      - name: Build and run unit, model, and backend regression checks
+        run: make test JOBS=2
