@@ -1,0 +1,3 @@
+//# OPTIONS --explicit --core
+0..* greeting -> string 0..1 {}
+[(some greeting) => (greeting.dref = "zażółć 😀")] // =, unicode_text.cfr:5:1

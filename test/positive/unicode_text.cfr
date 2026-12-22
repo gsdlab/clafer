@@ -1,0 +1,9 @@
+// Unicode in comments, strings and escape blocks (#130): zażółć, 日本語, é, 😀
+/* A block comment: zażółć
+   日本語 😀 */
+
+greeting -> string ? = "zażółć 😀"
+
+[alloy|
+// zażółć 😀
+|]

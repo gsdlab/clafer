@@ -32,7 +32,8 @@ import Language.Clafer
 import Language.Clafer.Import
 import Language.Clafer.QNameUID
 import Language.Clafer.ClaferArgs (ClaferMode (Clafer))
-import Language.Clafer.Common (richOpSyntax)
+import Language.Clafer.Common (getSuper, richOpSyntax)
+import qualified Language.Clafer.Front.LexClafer as Lex
 import Language.Clafer.Front.AbsClafer (Span (..), noSpan)
 import Language.Clafer.Intermediate.Intclafer
 import Language.ClaferT (CErr (..), ErrPos (..), modifyEnv)
@@ -46,6 +47,7 @@ import System.Directory (createDirectoryIfMissing, createDirectoryLink, createFi
 import Suite.SimpleScopeAnalyser
 import Suite.Redefinition
 import Suite.TypeSystem
+import Suite.UnicodeIO (unicodeIOTests)
 import Functions
 import Test.Tasty
 import Test.Tasty.HUnit
@@ -56,7 +58,8 @@ tg_Main_Test_Suite = $(testGroupGenerator)
 
 main :: IO ()
 main = defaultMain $ testGroup "Tests"
-    [ tg_Test_Suite_TypeSystem
+    [ unicodeIOTests
+    , tg_Test_Suite_TypeSystem
     , tg_Test_Suite_Redefinition
     , tg_Main_Test_Suite
     , tg_Test_Suite_SimpleScopeAnalyser
@@ -124,6 +127,33 @@ case_QNamesWholeNames = do
     [ "yellow" ] == getUIDs qNameMaps "light__yellow"  @? "UIDs for `light__yellow`: " ++ show (getUIDs qNameMaps "light__yellow")
     Just "yellow" == getLPQName qNameMaps "yellow"  @? "LPQ name of `yellow`: " ++ show (getLPQName qNameMaps "yellow")
 
+-- Unicode is allowed in text, not in identifiers. Keep the token spelling,
+-- including combining characters and supplementary code points, unchanged.
+case_UnicodeTextTokens :: Assertion
+case_UnicodeTextTokens = forM_ ["zażółć", "日本語", "e\x0301", "😀", "\x0100\x07ff\x0800\xffff\x10000\x10ffff"] $ \text ->
+    forM_ [("\"" ++ text ++ "\"", Lex.T_PosString),
+           ("// " ++ text, Lex.T_PosLineComment),
+           ("/* " ++ text ++ " */", Lex.T_PosBlockComment),
+           ("[alloy| " ++ text ++ " |]", Lex.T_PosAlloy),
+           ("[choco| " ++ text ++ " |]", Lex.T_PosChoco)] $ \(source, token) ->
+        Lex.tokens source @?= [Lex.PT (Lex.Pn 0 1 1) (token source)]
+
+case_UnicodeTokenPositions :: Assertion
+case_UnicodeTokenPositions = do
+    let ts = Lex.tokens "\"😀e\x0301\"\tA\n// ż😀\nB"
+    map Lex.tokenLineCol ts @?= [(1, 1), (1, 9), (2, 1), (3, 1)]
+    map Lex.prToken ts @?= ["\"😀e\x0301\"", "A", "// ż😀", "B"]
+
+case_UnicodeModels :: Assertion
+case_UnicodeModels = do
+    forM_ ["A // zażółć 😀\n", "/* ż😀 */\nA\n", "A -> string = \"zażółć 😀\"\n",
+           "[alloy| // ż😀\n |]\nA\n", "[choco| // ż😀\n |]\nA\n",
+           "A -> string = \"ż\\\"😀\\\\\\n\\t\"\n", "café\n"] $ \source ->
+        assertBool ("Rejected Unicode model: " ++ source) (compiledCheck $ compileOneFragment defaultClaferArgs source)
+    forM_ ["ż\n", "A😀\n", "a×b\n", "a÷b\n", "a\x0301\n",
+           "A -> string = \"ż\\q\"\n", "A -> string = \"ż😀", "/* ż😀", "[alloy| ż😀", "[choco| ż😀"] $ \source ->
+        assertBool ("Accepted invalid model: " ++ source) (not $ compiledCheck $ compileOneFragment defaultClaferArgs source)
+
 case_AllClafersGenerics :: Assertion
 case_AllClafersGenerics = do
     let
@@ -148,6 +178,26 @@ case_HtmlCommentsEscaped = do
     ("// inline &lt;i&gt;x&lt;/i&gt;" `isInfixOf` html) @? "The inline comment is not escaped\n" ++ html
     not ("<b>" `isInfixOf` html || "<i>" `isInfixOf` html) @? "Markup from a comment is in the HTML\n" ++ html
     ("<!-- # note - - with - -> /-->" `isInfixOf` html) @? "The //# comment contains \"--\"\n" ++ html
+
+-- an escape and a comment-like line in an escape, which is not a comment (gsdlab/claferwiki#15)
+escapesModel :: String
+escapesModel = "A ?\n[alloy|\nfact {\n    some r_A // <one>\n}\n|]\nB\n    [choco|x & y|]\n"
+
+htmlOf :: Bool -> String -> String
+htmlOf comments' model = outputCode $ fromJust $ Map.lookup Html $ fromRight $
+    compileOneFragment defaultClaferArgs{mode = [Html], add_comments = comments'} model
+
+case_HtmlEscapes :: Assertion
+case_HtmlEscapes = forM_ [False, True] $ \comments' -> do
+    let html = htmlOf comments' escapesModel
+    ("<pre class=\"escape\">[alloy|\nfact {\n    some r_A // &lt;one&gt;\n}\n|]</pre>\n" `isInfixOf` html) @? "The Alloy escape is not shown as written\n" ++ html
+    ("<pre class=\"escape\">[choco|x &amp; y|]</pre>\n" `isInfixOf` html) @? "The nested Choco escape is not shown\n" ++ html
+    not ("inlinecomment" `isInfixOf` html) @? "A line of an escape is shown as a comment\n" ++ html
+    (isInfixOf "<pre class=\"escape\">[alloy|" html && isInfixOf "B</span>" (snd $ breakOn "|]</pre>" html)) @? "The escape is not between A and B\n" ++ html
+  where
+    breakOn needle haystack = case [ i | i <- [0 .. length haystack - length needle], needle `isPrefixOf` drop i haystack ] of
+      (i:_) -> splitAt i haystack
+      [] -> (haystack, "")
 
 {-
 Clafer names may contain apostrophes, but the UIDs are identifiers, in Clafer and in
@@ -1230,3 +1280,365 @@ case_InitialValueTemporalContext = do
     hasAlloy (model "X (some flag)") "fact { all self_ : Box | always (self_ in alive_Box implies (all  x_1 : self_.@r_x | (before (some self_.(@p_Box :> alive_P) and (x_1 in (self_.@r_x)))) || ((x_1.@x_ref) = ((after (not some self_.(@p_Box :> alive_P) or (some self_.@r_flag))) => 1 else 2)))) }"
     hasAlloy (model "initially (some flag)") "((((some (self_ & alive_Box)) && (!(before (some self_.(@p_Box :> alive_P) and (some (self_ & alive_Box)))))) => (some self_.@r_flag)) => 1 else 2)"
     hasAlloy (model "some flag") "((some (self_.(@p_x :> alive_Box)).@r_flag) => 1 else 2)"
+
+-- String literals in Choco JS output decode Clafer escapes and emit proper JavaScript string
+-- literals instead of double-quoted raw tokens, while IR, explicit form, and stringLength keep
+-- the raw Clafer literal token.
+case_ChocoStringLiterals :: Assertion
+case_ChocoStringLiterals = do
+    let strModel = unlines
+          [ "s1 -> string = \"hello\""
+          , "s2 -> string = \"\""
+          , "s3 -> string = \"\\\"quoted\\\"\""
+          , "s4 -> string = \"a\\\\b\""
+          , "s5 -> string = \"a\\nb\""
+          , "s6 -> string = \"a\\tb\""
+          , "s7 -> string = \"\\\\n\""
+          , "s8 -> string = \"caf\233\""
+          , "[ s1 = \"hel\" + \"lo\" ]"
+          ]
+        results = fromRight $ compileOneFragment defaultClaferArgs{mode = [Choco, Clafer]} strModel
+        choco = outputCode $ fromJust $ Map.lookup Choco results
+        explicit = outputCode $ fromJust $ Map.lookup Clafer results
+    mapM_ (\expected -> (expected `isInfixOf` choco) @? (expected ++ " not in\n" ++ choco))
+      [ "constant(\"hello\")"
+      , "constant(\"\")"
+      , "constant(\"\\\"quoted\\\"\")"
+      , "constant(\"a\\\\b\")"
+      , "constant(\"a\\nb\")"
+      , "constant(\"a\\tb\")"
+      , "constant(\"\\\\n\")"
+      , "constant(\"caf\233\")"
+      , "concat(constant(\"hel\"), constant(\"lo\"))"
+      ]
+    not ("constant(\"\\\"hello\\\"\")" `isInfixOf` choco) @? ("Double-quoted literal in\n" ++ choco)
+    not ("\\233" `isInfixOf` choco) @? ("Haskell decimal escape in\n" ++ choco)
+    -- raw token preserved in explicit output
+    ("= \"\\\"quoted\\\"\"" `isInfixOf` explicit) @? ("Explicit output:\n" ++ explicit)
+    -- stringLength continues to measure the raw token length (min 16, so a 17-char string has raw length 19)
+    let longChoco = outputCode $ fromJust $ Map.lookup Choco $ fromRight $
+          compileOneFragment defaultClaferArgs{mode = [Choco]} "s -> string = \"0123456789abcdefg\"\n"
+    ("stringLength(19);" `isInfixOf` longChoco) @? ("Unexpected stringLength:\n" ++ longChoco)
+
+-- let v = e in body captures the evaluated value of e in the enclosing state with strict RHS
+-- definedness: retained in the IR and explicit/core forms, expanded only in same-state scope
+-- hints, lexically lowered for Choco and static Alloy, and frozen with finite padded tuples in
+-- temporal Alloy 6.
+case_LetCapture :: Assertion
+case_LetCapture = do
+    let output modes' core' m = fmap (\r -> map (\md -> outputCode $ fromJust $ Map.lookup md r) modes') $
+          compileOneFragment defaultClaferArgs{mode = modes', core = core'} $ unlines m
+        outOf md core' m = case output [md] core' m of
+          Right [x] -> return x
+          Right _ -> assertFailure "no output" >> return ""
+          Left errs' -> assertFailure (unlines m ++ "\n" ++ show errs') >> return ""
+        fixpoint m = forM_ [False, True] $ \core' -> do
+          x <- outOf Clafer core' m
+          y <- outOf Clafer core' (lines x)
+          x == y @? ("Not a fixpoint (core=" ++ show core' ++ "):\n" ++ x ++ "\n---\n" ++ y)
+        rejected expected m = case compileOneFragment defaultClaferArgs{mode = [Alloy]} (unlines m) of
+          Left errs' -> (expected `isInfixOf` show errs') @? ("Expected " ++ show expected ++ " in:\n" ++ show errs')
+          Right _ -> assertFailure ("Unexpectedly compiled:\n" ++ unlines m)
+    -- Retained in explicit/core forms and JSON, roundtripping cleanly across contexts
+    let roundTripModels =
+          [ [ "P", "  x -> integer = let this_ = this in #this_", "  assert [ let old = this in some old ]" ]
+          , [ "A -> integer = 1", "[ all x : (let a = A in a) | x.dref = 1 ]" ]
+          , [ "xor S", "  on", "  off", "[ let s = on in s --> off ]" ]
+          , [ "v -> integer", "[ initially (let old = v.dref in X (old = 1)) ]" ]
+          ]
+    mapM_ fixpoint roundTripModels
+    explicitRt <- outOf Clafer False (head roundTripModels)
+    all (`isInfixOf` explicitRt) ["let this_ = this in #this_", "let old = this_ in some old"] @? explicitRt
+    jsonRt <- outOf JSON False (head roundTripModels)
+    ("ILet" `isInfixOf` jsonRt) @? jsonRt
+    -- Scope hints: expand only in the same state, never across temporal operators or shadowing
+    let runLine m = fromMaybe "" . find ("run show" `isPrefixOf`) . lines <$> outOf Alloy False m
+    sameStateRun <- runLine [ "A *", "[ let old = A in #old = 3 ]" ]
+    ("3 A" `isInfixOf` sameStateRun) @? sameStateRun
+    crossStateRun <- runLine [ "A *", "[ initially (let old = A in X #old = 3) ]" ]
+    not ("3 A" `isInfixOf` crossStateRun) @? crossStateRun
+    shadowedRun <- runLine [ "A *", "[ let old = A in let old = noclafer in no old ]" ]
+    not ("3 A" `isInfixOf` shadowedRun) @? shadowedRun
+    -- Clafer shadowing & lexical scoping in static Alloy and Choco
+    shadowAlloy <- outOf Alloy False [ "a -> integer = 5", "[ let a = 1 in a = 1 ]" ]
+    ("fact { 1 = 1 }" `isInfixOf` shadowAlloy) @? shadowAlloy
+    shadowChoco <- outOf Choco False [ "a -> integer = 5", "[ let a = 1 in a = 1 ]" ]
+    ("Constraint(equal(constant(1), constant(1)));" `isInfixOf` shadowChoco) @? shadowChoco
+    -- Boolean vs set bindings, navigation rejection, unused RHS resolution
+    boolExplicit <- outOf Clafer False [ "A ?", "[ let yes = (some A) in yes && !(!yes) ]", "[ let s = A in !s ]" ]
+    all (`isInfixOf` boolExplicit) ["let yes = (some A) in yes && (!(!yes))", "let s = A in no s"] @? boolExplicit
+    rejected "must not be 'TBoolean'" [ "[ let yes = (1 = 1) in some yes ]" ]
+    rejected "Cannot navigate from a Boolean expression" [ "A", "[ let yes = (some A) in some yes.A ]" ]
+    rejected "not found" [ "A", "[ let yes = (some A) in some yes.parent ]" ]
+    rejected "unknown" [ "[ let bad = unknown in 1 = 1 ]" ]
+    -- Strict RHS definedness vs declaration guards and quantifiers (static Alloy & Choco)
+    forM_ [ "[ let bad = 1 / 0 in 1 = 1 ]"
+          , "[ !(let bad = 1 / 0 in 1 = 0) ]"
+          , "[ (let bad = 1 / 0 in 1 = 1) || 1 = 1 ]"
+          , "[ 1 = 0 => (let bad = 1 / 0 in 1 = 1) ]"
+          , "[ if 1 = 1 then 1 = 1 else (let bad = 1 / 0 in 1 = 1) ]" ] $ \c -> do
+      a <- outOf Alloy False [c]
+      ("0 = 1" `isInfixOf` a) @? (c ++ " (Alloy):\n" ++ a)
+      ch <- outOf Choco False [c]
+      ("equal(constant(0), constant(1))" `isInfixOf` ch) @? (c ++ " (Choco):\n" ++ ch)
+    optGuardAlloy <- outOf Alloy False [ "x -> integer ? = let bad = 1 / 0 in 2" ]
+    ("(no x)" `isInfixOf` optGuardAlloy) @? optGuardAlloy
+    optGuardChoco <- outOf Choco False [ "x -> integer ? = let bad = 1 / 0 in 2" ]
+    ("all([decl([$_x_1 = local(\"x_1\")], global($x))], equal(constant(0), constant(1)))" `isInfixOf` optGuardChoco) @? optGuardChoco
+    -- Explicit-core export preserves guarded definedness: recompiling the exported core produces
+    -- the exact same Alloy and Choco outputs (modulo warning line numbers) as direct compilation.
+    let stripHeader = unlines . dropWhile (/= "open util/integer") . lines
+    forM_ [ [ "x -> integer ? = let bad = 1 / 0 in 2", "[ no x ]" ]
+          , [ "xs -> integer * = let bad = 1 / 0 in (1 ++ 2)", "[ no xs ]" ]
+          , [ "abstract Val -> integer = let bad = 1 / 0 in 2", "v : Val ?", "[ no v ]" ]
+          ] $ \m -> do
+      coreTxt <- outOf Clafer True m
+      fixpoint m
+      directAlloy <- outOf Alloy False m
+      recompAlloy <- outOf Alloy False (lines coreTxt)
+      stripHeader directAlloy == stripHeader recompAlloy @? ("Core export changed Alloy:\n" ++ directAlloy ++ "\n---\n" ++ recompAlloy)
+      directChoco <- outOf Choco False m
+      recompChoco <- outOf Choco False (lines coreTxt)
+      directChoco == recompChoco @? ("Core export changed Choco:\n" ++ directChoco ++ "\n---\n" ++ recompChoco)
+    forM_ [ [ "v -> integer", "[ initially (v = 1 && X (v = 0)) ]", "[ initially (let ok = 1 / v.dref in ok = 1) ]" ]
+          , [ "P ?", "  [ finally (let bad = 1 / 0 in 1 = 1) ]", "[ G some P ]" ]
+          , [ "P ?", "  flag ?", "  x -> integer := let bad = 1 / 0 in if X some flag then 1 else 2", "[ G no P ]" ]
+          ] $ \m -> do
+      coreTxt <- outOf Clafer True m
+      fixpoint m
+      directAlloy <- outOf Alloy False m
+      recompAlloy <- outOf Alloy False (lines coreTxt)
+      stripHeader directAlloy == stripHeader recompAlloy @? ("Temporal core export changed Alloy:\n" ++ directAlloy ++ "\n---\n" ++ recompAlloy)
+    -- Aggregates over captured integer/clafer sets (Alloy static & temporal, Choco)
+    sumUnionAlloy <- outOf Alloy False [ "[ let s = (1 ++ 2) in sum s = 3 ]" ]
+    ("1.plus[2]" `isInfixOf` sumUnionAlloy && not ("temp.2" `isInfixOf` sumUnionAlloy)) @? sumUnionAlloy
+    sumUnionChoco <- outOf Choco False [ "[ let s = (1 ++ 2) in sum s = 3 ]" ]
+    ("equal(add(constant(1), constant(2)), constant(3))" `isInfixOf` sumUnionChoco) @? sumUnionChoco
+    prodUnionChoco <- outOf Choco False [ "[ let s = (1 ++ 2) in product s = 2 ]" ]
+    ("equal(mul(constant(1), constant(2)), constant(2))" `isInfixOf` prodUnionChoco) @? prodUnionChoco
+    sumRefUnionChoco <- outOf Choco False [ "a -> integer = 1", "b -> integer = 2", "[ let s = (a ++ b) in sum s = 3 ]" ]
+    ("add(sum(global($a)), sum(global($b)))" `isInfixOf` sumRefUnionChoco) @? sumRefUnionChoco
+    sumTemporalAlloy <- outOf Alloy False [ "xs -> integer 2", "[ initially (let s = xs.dref in X (sum s = 3)) ]" ]
+    ("sum temp :" `isInfixOf` sumTemporalAlloy && "| temp)" `isInfixOf` sumTemporalAlloy) @? sumTemporalAlloy
+    -- Optimization objectives enforce strict let RHS definedness in Choco
+    objBadChoco <- outOf Choco False [ "a -> integer = 1", "<< minimize (let bad = 1 / 0 in a.dref) >>" ]
+    ("Constraint(equal(constant(0), constant(1)));" `isInfixOf` objBadChoco && "min(joinRef(global($a)));" `isInfixOf` objBadChoco) @? objBadChoco
+    objDynChoco <- outOf Choco False [ "a -> integer", "<< maximize (let ok = 4 / a.dref in a.dref) >>" ]
+    ("Constraint(notEqual(add(joinRef(global($a)), constant(0)), constant(0)));" `isInfixOf` objDynChoco) @? objDynChoco
+    quantGuardAlloy <- outOf Alloy False [ "A ?", "[ all a : A | let bad = 1 / 0 in 1 = 1 ]" ]
+    ("(no A)" `isInfixOf` quantGuardAlloy) @? quantGuardAlloy
+    quantGuardChoco <- outOf Choco False [ "A ?", "[ all a : A | let bad = 1 / 0 in 1 = 1 ]" ]
+    ("all([decl([$_a = local(\"a\")], global($A))], equal(constant(0), constant(1)))" `isInfixOf` quantGuardChoco) @? quantGuardChoco
+    -- Temporal Alloy 6 tuple capture, Boolean capture, comprehensions, and unbounded int algebra
+    tempTarget <- outOf Alloy False [ "v -> integer", "[ initially (let old = v.dref in X (old = 1)) ]" ]
+    all (`isInfixOf` tempTarget) ["capture_", "+ root", "& Int", "after ("] @? tempTarget
+    tempSet <- outOf Alloy False [ "A ?", "[ initially (let old = A in X some old) ]" ]
+    all (`isInfixOf` tempSet) ["capture_", "+ 0", "after (some capture_"] @? tempSet
+    tempBool <- outOf Alloy False [ "A ?", "[ initially (let yes = (some A) in X yes) ]" ]
+    all (`isInfixOf` tempBool) ["0 + 1", "<=> ((some alive_A))"] @? tempBool
+    tempExpr <- outOf Alloy False [ "v -> integer", "[ initially (X (v.dref = (let old = v.dref in old))) ]" ]
+    ("{capture_" `isInfixOf` tempExpr && ": Int |" `isInfixOf` tempExpr) @? tempExpr
+    tempUnbounded <- outOf Alloy False [ "v -> integer", "[ initially (let s = integer -- v.dref in X (1 in s)) ]" ]
+    ("Int - " `isInfixOf` tempUnbounded && "capture_" `isInfixOf` tempUnbounded) @? tempUnbounded
+    -- Abstract := scalar admission tracks let bindings
+    fixpoint [ "abstract Val -> integer := let v = 1 in v + 1", "x : Val" ]
+    rejected "at most one element" [ "abstract Val -> integer := let v = (1 ++ 2) in v", "x : Val" ]
+
+-- Deduplicating implicit presence avoids 2^n blowup on long Boolean shorthand chains, and
+-- sum/product accept double (and double ++ integer) without splitting unions.
+case_BooleanShorthandAndDoubleAggregates :: Assertion
+case_BooleanShorthandAndDoubleAggregates = do
+    let nestedDecls = "Root\n  P\n    Q\n      Leaf\n        a ?\n        b ?\n"
+        visible = ["Root", "P", "Q", "Leaf", "a", "b"]
+        names = [ visible !! (i `mod` length visible) | i <- [0 .. 79] ]
+        explicitOf src = case compileOneFragment defaultClaferArgs{mode = [Clafer]} src of
+          Right r -> return $ outputCode $ fromJust $ Map.lookup Clafer r
+          Left errs' -> assertFailure (show errs') >> return ""
+    forM_ [" || ", " && ", " => "] $ \op' -> do
+      let shorthand = nestedDecls ++ "        [ " ++ intercalate op' names ++ " ]\n"
+          spelled = nestedDecls ++ "        [ " ++ intercalate op' (map ("some " ++) names) ++ " ]\n"
+      a <- explicitOf shorthand
+      b <- explicitOf spelled
+      a == b @? ("Shorthand differs for " ++ op')
+    -- sum/product over double without splitting unions, fixpoint in rich & core explicit forms
+    let doubleModel = unlines
+          [ "a -> double = 1.5e0"
+          , "b -> double = 2.5e0"
+          , "c -> integer = 3"
+          , "[ sum (a ++ b) = 4.0e0 ]"
+          , "[ product (a ++ b) = 3.75e0 ]"
+          , "[ sum (a ++ c) = 4.5e0 ]"
+          , "[ sum (1.5e0 ++ 2.5e0) = 4.0e0 ]"
+          ]
+    forM_ [False, True] $ \core' -> do
+      let comp m = outputCode . fromJust . Map.lookup Clafer . fromRight $
+            compileOneFragment defaultClaferArgs{mode = [Clafer], core = core'} m
+          x = comp doubleModel
+          y = comp x
+      all (`isInfixOf` x)
+        [ "(sum (a.dref ++ b.dref)) = 4.0e0"
+        , "(product (a.dref ++ b.dref)) = 3.75e0"
+        , "(sum (a.dref ++ c.dref)) = 4.5e0"
+        , "(sum (1.5e0 ++ 2.5e0)) = 4.0e0"
+        ] @? ("Double aggregates split or malformed (core=" ++ show core' ++ "):\n" ++ x)
+      x == y @? ("Not a fixpoint (core=" ++ show core' ++ "):\n" ++ x ++ "\n---\n" ++ y)
+    -- decimal + double mix, real sum, and decimal product stay rejected
+    forM_ [ "a -> double = 1.5e0\nb -> decimal = 2.5\n[ sum (a ++ b) = 4.0 ]\n"
+          , "a -> real\n[ sum a = 1 ]\n"
+          , "a -> decimal = 1.5\n[ product a = 1.5 ]\n" ] $ \bad ->
+      case compileOneFragment defaultClaferArgs{mode = [Clafer]} bad of
+        Left _ -> return ()
+        Right _ -> assertFailure ("Unexpectedly compiled:\n" ++ bad)
+
+-- Flattening inheritance (-i) keeps copied children's _parentUID accurate, preserves inherited
+-- group cardinalities, references and modifiers across multi-level hierarchies, and retains
+-- recursive supers on non-recursive subclasses.
+case_FlattenInheritance :: Assertion
+case_FlattenInheritance = do
+    let
+        compileFlat modes' src = compileOneFragment defaultClaferArgs{mode = modes', flatten_inheritance = True} (unlines src)
+        irOf src = case compileFlat [Alloy] src of
+            Right r -> case cIr $ claferEnv $ fromJust $ Map.lookup Alloy r of
+                Just (iMod, _, _) -> return iMod
+                Nothing -> assertFailure "Missing IR" >> undefined
+            Left errs' -> assertFailure ("Failed to compile with -i:\n" ++ show errs') >> undefined
+        explicitOf src = case compileFlat [Clafer] src of
+            Right r -> return $ outputCode $ fromJust $ Map.lookup Clafer r
+            Left errs' -> assertFailure ("Failed to compile to explicit Clafer with -i:\n" ++ show errs') >> undefined
+        findByUid u iMod = listToMaybe [ c | c <- universeOn biplate iMod, _uid c == u ]
+
+    -- 1. 1-level inheritance with constraint navigating inherited children
+    let oneLevel = [ "abstract A", "    x ?", "    y ?", "b : A", "    [ x => y ]" ]
+    ir1 <- irOf oneLevel
+    case (findByUid "b" ir1, findByUid "x__2" ir1, findByUid "y__2" ir1) of
+        (Just b, Just x2, Just y2) -> do
+            isNothing (_super b) @? "b should have _super cleared"
+            _parentUID x2 == "b" @? ("x__2 has stale _parentUID: " ++ _parentUID x2)
+            _parentUID y2 == "b" @? ("y__2 has stale _parentUID: " ++ _parentUID y2)
+        _ -> assertFailure "Expected flattened b, x__2, y__2"
+
+    -- 2. 2-level inheritance (Req -> ProofReq -> r1 inside abstract Spec, instantiated by m)
+    let twoLevel =
+            [ "abstract Req", "    impl", "    proof ?", "    utest ?"
+            , "abstract ProofReq : Req", "    [ proof && !utest ]"
+            , "abstract Spec", "    a", "    b", "    [ a => b ]", "    r1 : ProofReq"
+            , "m : Spec", "    [ a => b ]", "    [ r1.proof ]" ]
+    ir2 <- irOf twoLevel
+    case (findByUid "m" ir2, findByUid "a__2" ir2, findByUid "r1__2" ir2, findByUid "proof__2" ir2) of
+        (Just m, Just a2, Just r1_2, Just p2) -> do
+            isNothing (_super m) @? "m should have _super cleared"
+            isNothing (_super r1_2) @? "r1__2 should have _super cleared"
+            _parentUID a2 == "m" @? ("a__2 has stale _parentUID: " ++ _parentUID a2)
+            _parentUID r1_2 == "m" @? ("r1__2 has stale _parentUID: " ++ _parentUID r1_2)
+            _parentUID p2 == "r1__2" @? ("proof__2 has stale _parentUID: " ++ _parentUID p2)
+        _ -> assertFailure "Expected flattened 2-level hierarchy m, a__2, r1__2, proof__2"
+
+    -- 3. Inherited group cardinalities (1-level, 2-level, override, and mandatory child under overridden xor)
+    let gcardModel =
+            [ "abstract xor Choice", "    a", "    b"
+            , "abstract MidChoice : Choice", "    c"
+            , "x : MidChoice"
+            , "or y : Choice"
+            , "abstract Plain", "    p"
+            , "xor z : Plain" ]
+    ir3 <- irOf gcardModel
+    case (findByUid "x" ir3, findByUid "a__2" ir3, findByUid "c__2" ir3, findByUid "y" ir3, findByUid "p__2" ir3) of
+        (Just x, Just a2, Just c2, Just y, Just p2) -> do
+            _gcard x == Just (IGCard True (1, 1)) @? ("x lost inherited xor gcard: " ++ show (_gcard x))
+            _card a2 == Just (0, 1) @? ("a__2 under xor should be 0..1, got: " ++ show (_card a2))
+            _card c2 == Just (0, 1) @? ("c__2 under xor should be 0..1, got: " ++ show (_card c2))
+            _gcard y == Just (IGCard True (1, -1)) @? ("y should keep override or gcard: " ++ show (_gcard y))
+            _card p2 == Just (1, 1) @? ("p__2 copied from default group should stay 1..1, got: " ++ show (_card p2))
+        _ -> assertFailure "Expected flattened group-card clafers"
+
+    -- 4. Inherited references (1-level, 2-level, navigation through ref, and concrete refinement)
+    let refModel =
+            [ "abstract Named -> string"
+            , "p : Named", "    [ this = \"alice\" ]"
+            , "abstract Num -> integer"
+            , "abstract PosNum : Num", "    [ this > 0 ]"
+            , "n : PosNum", "    [ this = 5 ]"
+            , "Person", "    age -> integer"
+            , "abstract Owner -> Person", "    [ this.age > 18 ]"
+            , "alice : Owner" ]
+    ir4 <- irOf refModel
+    forM_ ["p", "n", "alice"] $ \u ->
+        case findByUid u ir4 of
+            Just c -> isJust (_reference c) @? (u ++ " lost inherited _reference after -i")
+            Nothing -> assertFailure ("Missing flattened clafer " ++ u)
+
+    -- 5. Non-recursive subclass of recursive abstract keeps the recursive super and flattens intermediate
+    let recModel =
+            [ "abstract Node", "    val -> integer", "    child : Node ?"
+            , "abstract SpecialNode : Node", "    tag -> string", "    [ some child ]"
+            , "n : SpecialNode", "    [ some tag && some val ]"
+            , "d : Node", "    [ some val ]" ]
+    ir5 <- irOf recModel
+    case (findByUid "n" ir5, findByUid "d" ir5, findByUid "tag__2" ir5) of
+        (Just n, Just d, Just tag2) -> do
+            (getSuper n == ["Node"]) @? ("n should retain recursive super Node, got: " ++ show (getSuper n))
+            (getSuper d == ["Node"]) @? ("d should retain recursive super Node, got: " ++ show (getSuper d))
+            _parentUID tag2 == "n" @? ("tag__2 should have _parentUID n, got: " ++ _parentUID tag2)
+        _ -> assertFailure "Expected n, d, tag__2 in recursive model"
+    exp5 <- explicitOf recModel
+    ("n : Node" `isInfixOf` exp5) @? ("Explicit output should keep n : Node:\n" ++ exp5)
+    ("d : Node" `isInfixOf` exp5) @? ("Explicit output should keep d : Node:\n" ++ exp5)
+
+-- A retained superclass is a type, even when expressions naming it expand to a union.
+-- ClaferIG keeps unused abstracts (-k), so force output generation as well as checking the IR.
+case_FlattenInheritanceKeepUnused :: Assertion
+case_FlattenInheritanceKeepUnused = do
+    let hierarchy = [ "abstract Req", "abstract ProofReq : Req" ]
+        compileFlat keep modes' src =
+            case compileOneFragment defaultClaferArgs
+                    { mode = modes', flatten_inheritance = True, keep_unused = keep } (unlines src) of
+                Left errs' -> assertFailure (show errs') >> undefined
+                Right results -> return results
+        resultFor m results = case Map.lookup m results of
+            Just r@CompilerResult{} -> do
+                length (outputCode r) > 0 @? ("Empty output for " ++ show m)
+                return r
+            _ -> assertFailure ("Missing output for " ++ show m) >> undefined
+        superOf u iMod = case [ c | c <- universeOn biplate iMod, _uid c == u ] of
+            [c] -> return $ getSuper c
+            _ -> assertFailure ("Missing clafer " ++ u) >> undefined
+    -- One implementation used to silently replace Req with r1; two made a union and crashed.
+    forM_ [["r1 : ProofReq"], ["r1 : ProofReq", "r2 : ProofReq"]] $ \instances ->
+      forM_ [False, True] $ \keep -> do
+        results <- compileFlat keep [Alloy, Choco, Clafer] (hierarchy ++ instances)
+        alloy <- resultFor Alloy results
+        _ <- resultFor Choco results
+        explicit <- resultFor Clafer results
+        case cIr $ claferEnv alloy of
+            Just (iMod, _, _) -> do
+                superOf "ProofReq" iMod >>= (@?= ["Req"])
+                superOf "r1" iMod >>= (@?= [])
+                if length instances == 2 then superOf "r2" iMod >>= (@?= []) else return ()
+            Nothing -> assertFailure "Missing IR"
+        "ProofReq : Req" `isInfixOf` outputCode explicit
+            @? ("The explicit model lost the abstract superclass:\n" ++ outputCode explicit)
+        if keep then case alloyModule alloy of
+            Just iMod -> superOf "ProofReq" iMod >>= (@?= ["Req"])
+            Nothing -> assertFailure "Missing Alloy module"
+        else return ()
+    -- Ordinary constraint navigation must still expand to the concrete implementations.
+    results <- compileFlat True [Alloy, Clafer]
+        (hierarchy ++ ["r1 : ProofReq", "r2 : ProofReq", "[ some Req ]"])
+    _ <- resultFor Alloy results
+    explicit <- resultFor Clafer results
+    let constraints = unlines $ filter (isPrefixOf "[") $ lines $ outputCode explicit
+    all (`isInfixOf` constraints) ["r1", "r2", "++"] && not ("Req" `isInfixOf` constraints)
+        @? ("Constraint did not expand to the implementations:\n" ++ constraints)
+    -- The original children of an abstract container retain their supers; its copies flatten.
+    nested <- compileFlat True [Alloy, Choco, Clafer]
+        (hierarchy ++ ["abstract Spec", "    r1 : ProofReq", "    r2 : ProofReq", "m : Spec"])
+    forM_ [Alloy, Choco, Clafer] $ \m -> do
+        result <- resultFor m nested
+        case cIr $ claferEnv result of
+            Just (iMod, _, _) -> do
+                superOf "ProofReq" iMod >>= (@?= ["Req"])
+                superOf "r1" iMod >>= (@?= ["ProofReq"])
+                superOf "r2" iMod >>= (@?= ["ProofReq"])
+                superOf "r1__2" iMod >>= (@?= [])
+                superOf "r2__2" iMod >>= (@?= [])
+            Nothing -> assertFailure "Missing IR"

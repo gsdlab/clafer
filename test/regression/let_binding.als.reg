@@ -27,5 +27,5 @@ fact { (#xs) = 2 }
 fact { ((a.@a_ref).plus[(b.@b_ref)]) > 2 }
 fact { ((A.@r_v).@v_ref) = 3 }
 fact { (#ys) = 1 }
-fact { all  a_1 : ys | (a.@a_ref) = (a_1.@ys_ref) }
+fact { all  capture_0 : ys | (a.@a_ref) = (capture_0.@ys_ref) }
 fact { some  t : ys | (t.@ys_ref) = 4 }

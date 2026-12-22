@@ -181,6 +181,11 @@ resolveRootModule (imodule, _)
         return d{_body = body'}
       e' <- rootPExp ctx split e
       return pexp{_exp = IDeclPExp q ds' e'}
+    ILet v val body' -> do
+      val' <- rootPExp ctx split val
+      when (isRoot val') $ throwError $ SemanticErr pos' $ rootAsValue iLet
+      body'' <- rootPExp ctx split body'
+      return pexp{_exp = ILet v val' body''}
     -- clafer as a value: the union of all clafers, i.e., of the clafers with no super clafer, or
     -- noclafer in a model without clafers
     IClaferId{_sident = s} | s == baseClafer -> return $ case topClafers of
@@ -218,6 +223,7 @@ resolveRootModule (imodule, _)
     IFunExp op' [l, PExp{_exp = IClaferId{_sident = s}}] | op' == iJoin, s == parentIdent, isThis l -> True
     IFunExp _ es -> any takesParentOfThis es
     IDeclPExp _ ds e -> any (takesParentOfThis . _body) ds || takesParentOfThis e
+    ILet _ val body' -> takesParentOfThis val || takesParentOfThis body'
     _ -> False
 
 -- | The parent of the instances of a top-level clafer: the root for a concrete one, and, for an

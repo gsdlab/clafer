@@ -62,6 +62,7 @@ lowerFinality imodule = unmark $ transformOn biplate lowerClafer imodule
   uidIClaferMap' = createUidIClaferMap imodule
   taken = concat [ [_uid c, _ident c] | c <- universeOn biplate imodule :: [IClafer] ]
        ++ concat [ concatMap _decls ds | PExp{_exp = IDeclPExp _ ds _} <- universeOn biplate imodule :: [PExp] ]
+       ++ [ n | PExp{_exp = ILet n _ _} <- universeOn biplate imodule :: [PExp] ]
   lowerClafer c
     | isRoot c = c
     | otherwise = c{_elements = _elements c ++ [ IEConstraint' True p (Just $ Origin m $ _cinPos c) | (m, p) <- zip modifiers' (namePExps ("final_" ++ _uid c ++ "_") ps) ]}

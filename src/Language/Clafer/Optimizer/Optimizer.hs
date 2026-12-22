@@ -153,11 +153,11 @@ expModule (decls', genv) = evalState (mapM expElement decls') genv
 
 expClafer :: MonadState GEnv m => IClafer -> m IClafer
 expClafer claf = do
-  super' <- case _super claf of
-    Nothing      -> return Nothing
-    (Just pexp') -> Just `liftM` expPExp pexp'
+  -- Inheritance resolution has already selected the supers that must remain.
+  -- They name types, not sets of instances: expanding them can replace an abstract
+  -- super with a concrete clafer or a union, which is invalid inheritance (-i -k).
   elements' <- mapM expElement $ _elements claf
-  return $ claf {_super = super', _elements = elements'}
+  return $ claf {_elements = elements'}
 
 expElement :: MonadState GEnv m => IElement -> m IElement
 expElement x = case x of
@@ -175,6 +175,7 @@ expIExp pos' x = case x of
     decls'' <- mapM expDecl decls'
     pexp' <- expPExp pexp
     return $ IDeclPExp quant' decls'' pexp'
+  ILet n val body' -> ILet n <$> expPExp val <*> expPExp body'
   IFunExp op' exps' -> if op' == iJoin
                      then expNav pos' x else IFunExp op' `liftM` mapM expPExp exps'
   IClaferId _ _ _ _ -> expNav pos' x
@@ -248,6 +249,8 @@ checkConstraintIExp :: [String] -> IExp -> Bool
 checkConstraintIExp idents x = case x of
    IDeclPExp _ oDecls' pexp ->
      checkConstraintPExp ((oDecls' >>= (checkConstraintIDecl idents)) ++ idents) pexp
+   ILet n val body' ->
+     checkConstraintPExp idents val && checkConstraintPExp (n : idents) body'
    IClaferId _ ident' _ _
      | ident' `elem` (specialNames ++ (rootIdent : idents)) -> True
      | otherwise -> error $ "optimizer: " ++ ident' ++ " not found"
@@ -303,6 +306,7 @@ markTopIExp :: [String] -> IExp -> IExp
 markTopIExp clafers x = case x of
   IDeclPExp quant' decl pexp -> IDeclPExp quant' (map (markTopDecl clafers) decl)
                                 (markTopPExp ((decl >>= _decls) ++ clafers) pexp)
+  ILet n val body' -> ILet n (markTopPExp clafers val) (markTopPExp (n : clafers) body')
   IFunExp op' exps' -> IFunExp op' $ map (markTopPExp clafers) exps'
   IClaferId modName' sident' _ bind'->
     IClaferId modName' sident' (sident' `elem` clafers) bind'

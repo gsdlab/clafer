@@ -289,11 +289,13 @@ resolveTPExp' p@PExp{_inPos, _exp = IClaferId{_sident, _isTop}} = do
       unless (or c || parentId' == "root") $ throwError $ SemanticErr _inPos ("'" ++ sident' ++ "' is not a child of type '" ++ parentId' ++ "'")
     result <- (p `withType`) <$> typeOfUid sident'
     if _isTop
-    then return result -- Case 1: Use the sident
-          <++>
-          addDref result -- Case 2: Dereference the sident 1..* times
-          <++>
-          addSome result
+    then if isTBoolean (typeOf result)
+         then return result
+         else return result -- Case 1: Use the sident
+                <++>
+                addDref result -- Case 2: Dereference the sident 1..* times
+                <++>
+                addSome result
     else return result -- all not top-level identifiers must be in a path
 
 
@@ -302,6 +304,10 @@ resolveTPExp' p@PExp{_inPos, _exp} =
     e@IFunExp {_op = ".", _exps = [arg1, arg2]} -> do
         (iType', exp') <-  do
             arg1' <- lift $ ListT $ resolveTPExp arg1
+            -- Implicit presence is an alternative of a navigable set, but a Boolean
+            -- cannot itself be navigated (e.g., (some A).parent or a Boolean let binding).
+            when (isTBoolean $ typeOf arg1') $
+              throwError $ SemanticErr _inPos "Cannot navigate from a Boolean expression"
             localCurPath (typeOf arg1') $ do
                 arg2' <- liftError $ lift $ ListT $ resolveTPExp arg2
                 (case _iType arg2' of
@@ -334,6 +340,27 @@ resolveTPExp' p@PExp{_inPos, _exp} =
         throwError $ SemanticErr _inPos ("Function '" ++ _op ++ "' cannot be performed on " ++ intercalate ", " (map showType args'))
       return (TBoolean, e{_exps = args'})
 
+  -- Negated implicit presence: !A becomes no A, while !yes for a Boolean binding stays !yes.
+  resolveTExp (IFunExp op' [arg@(PExp{_exp = IFunExp pres [_]})]) | op' == iNot && pres == iPresence = do
+    alts <- runListT $ runExceptT $ do
+      body' <- liftError $ lift $ ListT $ resolveTPExp arg
+      return $ case body' of
+        PExp{_exp = IDeclPExp ISome [] inner} -> (TBoolean, IDeclPExp INo [] inner)
+        _                                     -> (TBoolean, IFunExp iNot [body'])
+    return $ nubRights alts
+
+  -- Implicit presence coercion in a Boolean position: a Boolean stays itself, a set gets `some`.
+  -- Deduplicate before Boolean operators form Cartesian products (avoids 2^n copies).
+  resolveTExp (IFunExp op' [arg]) | op' == iPresence = do
+    alts <- runListT $ runExceptT $ do
+      body' <- liftError $ lift $ ListT $ resolveTPExp arg
+      if isTBoolean (typeOf body')
+        then case body' of PExp{_exp = bExp} -> return (TBoolean, bExp)
+        else do
+          PExp{_exp = sExp} <- addSome body'
+          return (TBoolean, sExp)
+    return $ nubRights alts
+
   resolveTExp e@IFunExp {_op, _exps = [arg]} =
     runListT $ runExceptT $ do
       arg' <- lift $ ListT $ resolveTPExp arg
@@ -346,9 +373,13 @@ resolveTPExp' p@PExp{_inPos, _exp} =
             | _op == iNot = test (isTBoolean t) >> return TBoolean
             | _op `elem` ltlUnOps = test (isTBoolean t) >> return TBoolean
             | _op == iCSet = return TInteger
-            -- a sum of decimals is a decimal; a product of decimals is not supported
-            | _op == iSumSet = test (isTInteger t || isTDecimal t) >> return (if isTDecimal t then TDecimal else TInteger)
-            | _op == iProdSet = test (isTInteger t) >> return TInteger
+            -- a sum of decimals is a decimal; a sum/product of doubles (or double + integer) is a double
+            | _op == iSumSet =
+                test (allNumeric t && not (isTReal t) && not (isTDecimal t && isTDouble t))
+                  >> return (if isTDouble t then TDouble else if isTDecimal t then TDecimal else TInteger)
+            | _op == iProdSet =
+                test (allNumeric t && not (isTReal t) && not (isTDecimal t))
+                  >> return (if isTDouble t then TDouble else TInteger)
             | _op `elem` [iMin, iMinimum, iMaximum, iMinimize, iMaximize] = test (numeric t) >> return t
             | otherwise = assert False $ fail $ "Unknown op '" ++ _op ++ "'"
       result' <- result
@@ -357,8 +388,10 @@ resolveTPExp' p@PExp{_inPos, _exp} =
     -- The generators sum (multiply) the references of each instance, so
     -- sum (a ++ b) becomes sum a + sum b, and product (a ++ b) product a * product b.
     -- A constant in the union is added (multiplied) as is.
+    -- Binary64 (double) folds sort all occurrences together before rounding each step,
+    -- so splitting a union into separately rounded folds would change the result.
     splitUnion t' e'@IFunExp{_op = op', _exps = [PExp{_exp = IFunExp "++" [a, b]}]}
-      | op' `elem` [iSumSet, iProdSet] = IFunExp (if op' == iSumSet then iPlus else iMul) [part a, part b]
+      | op' `elem` [iSumSet, iProdSet], not (isTDouble t') = IFunExp (if op' == iSumSet then iPlus else iMul) [part a, part b]
       | otherwise = e'
       where
       part a'@PExp{_exp = IInt _} = a'
@@ -450,8 +483,9 @@ resolveTPExp' p@PExp{_inPos, _exp} =
       lastName PExp{_exp = IClaferId{_sident = s, _binding = b}}
         | s `notElem` specialNames, not (isLocalBind b) = Just s
       lastName _ = Nothing
-      isLocalBind (LocalBind _) = True
-      isLocalBind _ = False
+      isLocalBind (LocalBind _)    = True
+      isLocalBind (CapturedBind _) = True
+      isLocalBind _                = False
 
   resolveTExp e@(IFunExp "ifthenelse" [arg1, arg2, arg3]) = do
     uidIClaferMap' <- asks iUIDIClaferMap
@@ -504,6 +538,18 @@ resolveTPExp' p@PExp{_inPos, _exp} =
             Just t' -> if  isTBoolean t'
                        then throwError $ SemanticErr _inPos "The type of declaration of a quantified expression must not be 'TBoolean'"
                        else return $ d{_body = body'}
+  -- let v = val in body: resolve val to its first typing (so head sets stay heads)
+  -- and resolve body with v bound to that type.
+  resolveTExp (ILet v val@(PExp{_inPos = valPos}) letB) =
+    runListT $ runExceptT $ do
+      val' <- liftError $ ExceptT $ ListT $ do
+        xs <- resolveTPExp' val
+        case partitionEithers xs of
+          (f:_, []) -> return [Left f]
+          ([], [])  -> return [Left $ SemanticErr valPos ("No results but no errors for " ++ show val)]
+          (_, v':_) -> return [Right v']
+      body' <- liftError $ lift $ ListT $ localDecls [(v, typeOf val')] $ resolveTPExp letB
+      return (typeOf body', ILet v val' body')
   resolveTExp e = fail $ "Unknown iexp: " ++ show e
 
 -- Adds "dref"s at the end, effectively dereferencing Clafers when needed.
@@ -548,6 +594,15 @@ liftError e =
 
 liftList :: Monad m => [a] -> ListT m a
 liftList = ListT . return
+
+nubRights :: Eq b => [Either a b] -> [Either a b]
+nubRights = go []
+  where
+    go _ [] = []
+    go seen (Left err : rest) = Left err : go seen rest
+    go seen (Right x : rest)
+      | x `elem` seen = go seen rest
+      | otherwise     = Right x : go (x : seen) rest
 
 syntaxOf :: PExp -> String
 syntaxOf = printTree . sugarExp

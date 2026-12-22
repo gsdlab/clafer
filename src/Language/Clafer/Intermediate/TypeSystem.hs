@@ -130,6 +130,18 @@ isTDecimal (TMap _ ta') = isTDecimal ta'
 isTDecimal (TUnion un') = any isTDecimal un'
 isTDecimal _            = False
 
+isTDouble :: IType    -> Bool
+isTDouble TDouble      = True
+isTDouble (TMap _ ta') = isTDouble ta'
+isTDouble (TUnion un') = any isTDouble un'
+isTDouble _            = False
+
+isTReal :: IType    -> Bool
+isTReal TReal        = True
+isTReal (TMap _ ta') = isTReal ta'
+isTReal (TUnion un') = any isTReal un'
+isTReal _            = False
+
 isTString :: IType    -> Bool
 isTString TString      = True
 isTString (TMap _ ta') = isTString ta'

@@ -6,9 +6,9 @@
   0..* v -> int 1..1 {}
 }
 0..* ys -> int 0..* {}
-[(#xs) = 2]
-[(a.dref + b.dref) > 2]
-[A.v.dref = 3]
-[(#ys) = 1]
-[all a_1 : ys | a.dref = a_1.dref]
-[some t : ys | t.dref = 4]
+[let t = xs in (#t) = 2]
+[let s = (a.dref + b.dref) in s > 2]
+[let w = A.v in w.dref = 3]
+[let t = a in let t = ys in (#t) = 1]
+[let t = a in all a : ys | t.dref = a.dref]
+[let t = a in some t : ys | t.dref = 4]
