@@ -1,0 +1,8 @@
+//# OPTIONS --explicit
+abstract 0..* N ->> int 0..* {}
+0..* a : N 1..1 = 3 {}
+0..* b : N 1..1 = 3 {}
+0..* c : N 1..1 = 1 {}
+
+assert [((product a.dref) * (product b.dref)) = 9]
+assert [(product (N -- a).dref) = 3]

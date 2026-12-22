@@ -94,6 +94,7 @@ module Language.Clafer
   , module Language.Clafer.Front.ErrM
   ) where
 
+import           Control.Exception (IOException, try)
 import           Control.Lens.Plated
 import           Control.Monad
 import           Control.Monad.State
@@ -247,10 +248,10 @@ save args'=
   where
     -- saveResult :: MonadIO m => CompilerResult -> IModule -> (Map.Map ClaferMode CompilerResult) -> ClaferT m String
     saveResult (iModule', genv') resultsMap' result@CompilerResult { extension, scopesList } = do
-      result' <- if (add_graph args') && (Html `elem` (mode args') && ("dot" `isSuffixOf` (extension)))
+      result' <- if add_graph args' && extension == "html"
             then do
                    ast' <- getAst
-                   (_, graph, _) <- liftIO $ readProcessWithExitCode "dot"  ["-Tsvg"] $ genSimpleGraph ast' iModule' (takeBaseName $ file args') (show_references args')
+                   graph <- liftIO $ optionalGraph $ genSimpleGraph ast' iModule' (takeBaseName $ file args') (show_references args')
                    return $ summary graph result
             else return result
       let f = dropExtension $ file args'
@@ -289,8 +290,31 @@ save args'=
         in
            maybe (maybe [] scopesList chocoResult) scopesList alloyResult
 
+-- Adapted from Frank Zeyda's Sigil-Logic/clafer 6619991: an optional
+-- HTML illustration must not prevent saving the compiled model.
+optionalGraph :: String -> IO String
+optionalGraph source = do
+  outcome <- try (readProcessWithExitCode "dot" ["-Tsvg"] source)
+    :: IO (Either IOException (ExitCode, String, String))
+  case outcome of
+    Right (ExitSuccess, graph, _) -> return graph
+    Right (ExitFailure code, _, err) -> unavailable $ "dot exited with status " ++ show code ++ ": " ++ err
+    Left err -> unavailable $ show err
+  where
+    unavailable message = do
+      hPutStrLn stderr $ "Warning: could not add the HTML graph; continuing without it. " ++ message
+      return ""
+
 summary :: String -> CompilerResult -> CompilerResult
-summary graph result@CompilerResult{} = result{outputCode=unlines $ summary' graph ("<pre>" ++ statistics result ++ "</pre>") (lines $ outputCode result)}
+summary graph result@CompilerResult{} = result{outputCode = unlines withGraph}
+  where
+    source = lines $ outputCode result
+    rendered = summary' graph ("<pre>" ++ statistics result ++ "</pre>") source
+    hasSlot = any (`elem` ["<!-- # SUMMARY /-->", "<!-- # GRAPH /-->", "<!-- # CVLGRAPH /-->"]) source
+    withGraph
+      | null graph || hasSlot = rendered
+      | "<body>" `elem` rendered = concatMap (\line -> if line == "<body>" then [line, graph] else [line]) rendered
+      | otherwise = graph : rendered
 summary _     noResult = noResult
 
 summary' :: String -> String -> [String] -> [String]
@@ -805,10 +829,11 @@ generate =
         -- result for Choco
         ++ (if Choco `elem` modes
             then if hasNoRealLiterals && hasNoReferenceToReal && staticClaferSubset
-                 then [(Choco,
-                        CompilerResult {
+                 then [(Choco, case genCModule (chocoModule, genv{uidClaferMap = createUidIClaferMap chocoModule}) scopes (minint cargs, maxint cargs) (decimal_digits cargs) otherTokens' of
+                        Left message -> NoCompilerResult { reason = message }
+                        Right code -> CompilerResult {
                           extension = "js",
-                          outputCode = genCModule (chocoModule, genv{uidClaferMap = createUidIClaferMap chocoModule}) scopes (minint cargs, maxint cargs) (decimal_digits cargs) otherTokens',
+                          outputCode = code,
                           statistics = stats,
                           claferEnv  = env,
                           mappingToAlloy = [],

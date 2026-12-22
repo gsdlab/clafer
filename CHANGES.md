@@ -1,5 +1,11 @@
 ##### Clafer Version 0.6.2, Unreleased
 
+* Reference targets accept negative literals and closed integer arithmetic, including within set expressions; division and remainder truncate toward zero. Unsupported targets and malformed superclass expressions report source-positioned diagnostics instead of internal errors, including through forward references. Adapted from Frank Zeyda’s Sigil-Logic declaration fixes, with regression coverage ([#144](https://github.com/gsdlab/clafer/pull/144)).
+
+* `--add-graph` inserts a diagram even without an HTML graph directive. Missing or failing Graphviz produces a warning and preserves the HTML without partial SVG; explicitly requested backend validation still fails when its tool fails. Adapted from Frank Zeyda’s [Sigil-Logic fix](https://github.com/Sigil-Logic/clafer/commit/6619991f6ad3fad0572f7d8f0dc9edb558d5a7a8) ([#143](https://github.com/gsdlab/clafer/pull/143)).
+
+* Choco output sums the distinct values of numeric set differences and intersections, including nested and let-bound expressions, while preserving reference-occurrence sums and products. Unsupported products of numeric value sets report a diagnostic instead of generating invalid solver code. Adapted from Frank Zeyda’s Sigil-Logic aggregate fixes, with regression coverage ([#145](https://github.com/gsdlab/clafer/pull/145)).
+
 * GitHub Actions builds the compiler and runs its unit tests and backend regression checks, with pinned compiler, solver and Alloy versions. Adapted from Frank Zeyda’s Sigil-Logic CI work ([#146](https://github.com/gsdlab/clafer/pull/146)).
 
 ##### Clafer Version 0.6.1, Dec 22, 2026

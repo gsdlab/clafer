@@ -21,8 +21,8 @@ a[href$='Ambiguous name'] {color: yellow}
 </style></head>
 <body>
 <div class="file">positive/comments_and_html_directives.cfr</div>
-<!-- # OPTIONS - -self-contained - -add-graph - -add-comments /-->
-<div class="standalonecomment">// Comments and the //# FRAGMENT, STATS, SUMMARY and GRAPH directives in the HTML output with --add-comments; the &quot;N|&quot; prefixes are line numbers.</div>
+<!-- # OPTIONS - -self-contained - -add-comments /-->
+<div class="standalonecomment">// Comments and HTML directive placeholders with --add-comments; graph expansion is covered by the CLI tests. The &quot;N|&quot; prefixes are line numbers.</div>
 <!-- # STATS /-->
 <div class="standalonecomment">/*<br>
 6| so, A has<br>

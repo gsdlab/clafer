@@ -1,0 +1,16 @@
+//# OPTIONS --explicit
+0..* a -> int 1..1 = -1 {}
+0..* b -> int 1..1 = -3 {}
+0..* c -> int 1..1 = -1 {}
+0..* d -> int 1..1 {
+  [(this.dref = -1) || (this.dref = 6)]
+}
+0..* e -> int 1..1 = 1 {}
+0..* f -> int 1..1 = 3 {}
+
+assert [a.dref = -1]
+assert [b.dref = -3]
+assert [c.dref = -1]
+assert [(d.dref = -1) || (d.dref = 6)]
+assert [e.dref = 1]
+assert [f.dref = 3]

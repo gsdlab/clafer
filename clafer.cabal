@@ -156,6 +156,7 @@ Test-Suite test-suite
                       , clafer
 
     other-modules:      Functions
+                      , Suite.Graphviz
                       , Suite.UnicodeIO
                       , Suite.SimpleScopeAnalyser
                       , Suite.Redefinition

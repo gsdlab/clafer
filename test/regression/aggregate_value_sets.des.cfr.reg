@@ -1,0 +1,15 @@
+//# OPTIONS --explicit
+abstract 0..* N ->> int 0..* {}
+0..* a : N 1..1 = 3 {}
+0..* b : N 1..1 = 3 {}
+0..* c : N 1..1 = 1 {}
+
+assert [(sum N.dref) = 7]
+assert [(sum (N.dref -- c.dref)) = 3]
+assert [(sum (N.dref ** a.dref)) = 3]
+assert [(sum ((a.dref ++ b.dref) -- c.dref)) = 3]
+assert [(sum (N.dref -- N.dref)) = 0]
+assert [((sum a.dref) + (sum b.dref)) = 6]
+assert [all x : N | (sum (N.dref ** x.dref)) = x.dref]
+assert [let values = (N.dref -- c.dref) in (sum values) = 3]
+assert [(sum (2 + 3)) = 5]

@@ -1,0 +1,46 @@
+open util/integer
+pred show {}
+
+
+abstract sig N
+{ N_ref : one Int }
+
+one sig a extends N
+{}
+
+fact { (some a) => ((a.@N_ref) = 3) }
+one sig b extends N
+{}
+
+fact { (some b) => ((b.@N_ref) = 3) }
+one sig c extends N
+{}
+
+fact { (some c) => ((c.@N_ref) = 1) }
+assert assertAt_6_10 { (sum temp : N | temp.@N_ref) = 7 }
+check assertAt_6_10 for 1 but 3 N
+
+assert assertAt_7_10 { (sum temp : ((N.@N_ref) - (c.@N_ref)) | temp) = 3 }
+check assertAt_7_10 for 1 but 3 N
+
+assert assertAt_8_10 { (sum temp : ((N.@N_ref) & (a.@N_ref)) | temp) = 3 }
+check assertAt_8_10 for 1 but 3 N
+
+assert assertAt_9_10 { (sum temp : (((a.@N_ref) + (b.@N_ref)) - (c.@N_ref)) | temp) = 3 }
+check assertAt_9_10 for 1 but 3 N
+
+assert assertAt_10_10 { (sum temp : ((N.@N_ref) - (N.@N_ref)) | temp) = 0 }
+check assertAt_10_10 for 1 but 3 N
+
+assert assertAt_11_10 { ((sum temp : a | temp.@N_ref).plus[(sum temp : b | temp.@N_ref)]) = 6 }
+check assertAt_11_10 for 1 but 3 N
+
+assert assertAt_12_10 { all  x : N | (sum temp : ((N.@N_ref) & (x.@N_ref)) | temp) = (x.@N_ref) }
+check assertAt_12_10 for 1 but 3 N
+
+assert assertAt_13_33 { (sum temp : ((N.@N_ref) - (c.@N_ref)) | temp) = 3 }
+check assertAt_13_33 for 1 but 3 N
+
+assert assertAt_14_10 { (sum temp : (2.plus[3]) | temp) = 5 }
+check assertAt_14_10 for 1 but 3 N
+

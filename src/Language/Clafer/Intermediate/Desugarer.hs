@@ -25,6 +25,8 @@ into Intermediate representation (IR) from "Language.Clafer.Intermediate.Intclaf
 -}
 module Language.Clafer.Intermediate.Desugarer where
 
+import Control.Lens (transformOf)
+import Data.Data.Lens (uniplate)
 import Data.List (nub)
 import Data.Maybe (fromMaybe, mapMaybe)
 import Numeric (showEFloat, showFFloat)
@@ -100,6 +102,14 @@ sugarDeclaration  (IEInitializer _ _ _ pexp) = error $ "Desugarer.sugarDeclarati
 
 
 desugarClafer :: Bool -> Clafer -> [IElement]
+-- Normalize before recognizing a constant initializer, including nested set targets.
+desugarClafer dynamic' (Clafer s a tm g n su ref c i t es)
+  | normalized /= ref = desugarClafer dynamic' (Clafer s a tm g n su normalized c i t es)
+  where
+    normalized = case ref of
+      ReferenceSet p e -> ReferenceSet p $ foldReferenceTarget e
+      ReferenceBag p e -> ReferenceBag p $ foldReferenceTarget e
+      _ -> ref
 -- A reference to a constant, e.g., `-> 1`, is a reference to its type with
 -- the constant as the value: `-> integer = 1`.
 desugarClafer dynamic' (Clafer s abstract' tmods gcrd' id' super' reference' crd' (InitEmpty si) trans' elements')
@@ -107,13 +117,13 @@ desugarClafer dynamic' (Clafer s abstract' tmods gcrd' id' super' reference' crd
     desugarClafer dynamic' (Clafer s abstract' tmods gcrd' id' super' typeReference crd' (InitSome si (InitConstant si) constant') trans' elements')
 desugarClafer dynamic' claf@(Clafer s abstract' tmods gcrd' id' super' reference' crd' init' trans' elements') =
   case (super', reference') of
-    (SuperSome ss setExp, ReferenceEmpty _) -> if isPrimitive $ getPExpClaferIdent setExp
+    (SuperSome ss setExp, ReferenceEmpty _) -> if isPrimitiveSuper setExp
       then desugarClafer' dynamic' (Clafer s abstract' tmods gcrd' id' (SuperEmpty s) (ReferenceSet ss setExp) crd' init' trans' elements')
       else desugarClafer' dynamic' claf
-    (SuperSome _ setExp, ReferenceSet _ _) -> if isPrimitive $ getPExpClaferIdent setExp
+    (SuperSome _ setExp, ReferenceSet _ _) -> if isPrimitiveSuper setExp
       then error "Desugarer: cannot rewrite : with primitive type into -> because a reference is also present. Using : with primitive types is discouraged."
       else desugarClafer' dynamic' claf
-    (SuperSome _ setExp, ReferenceBag _ _) -> if isPrimitive $ getPExpClaferIdent setExp
+    (SuperSome _ setExp, ReferenceBag _ _) -> if isPrimitiveSuper setExp
       then error "Desugarer: cannot rewrite : with primitive type into -> because a reference is also present. Using : with primitive types is discouraged."
       else desugarClafer' dynamic' claf
     _ -> desugarClafer' dynamic' claf
@@ -179,10 +189,33 @@ sugarModifier modifiers' =
      _ -> []
 
 
-getPExpClaferIdent :: Exp -> String
-getPExpClaferIdent (ClaferId _ (Path _ [ (ModIdIdent _ pident') ] )) = transIdent pident'
-getPExpClaferIdent (EJoin _ _ e2) = getPExpClaferIdent e2
-getPExpClaferIdent _ = error "Desugarer:getPExpClaferIdent not given a ClaferId PExp"
+-- Only names and paths can denote primitive supers; other expressions are
+-- diagnosed by the inheritance resolver, with their original source position.
+isPrimitiveSuper :: Exp -> Bool
+isPrimitiveSuper (ClaferId _ (Path _ [ModIdIdent _ ident])) = isPrimitive $ transIdent ident
+isPrimitiveSuper (EJoin _ _ right) = isPrimitiveSuper right
+isPrimitiveSuper _ = False
+
+-- Adapted from Frank Zeyda's Sigil-Logic/clafer fixes a13f1a4 and 08cf2c5.
+-- Fold declarations only. Integer division/remainder truncate toward zero;
+-- decimal and double arithmetic retain their normal runtime semantics.
+foldReferenceTarget :: Exp -> Exp
+foldReferenceTarget = transformOf uniplate foldNode
+  where
+    foldNode (EMinExp s (EInt _ n)) = integer s $ negate (mkInteger n)
+    foldNode (EMinExp s (EDouble _ (PosDouble (p, n)))) = EDouble s $ PosDouble (p, sign n)
+    foldNode (EMinExp s (EReal _ (PosReal (p, n)))) = EReal s $ PosReal (p, sign n)
+    foldNode e = case e of
+      EAdd s (EInt _ a) (EInt _ b) -> binary s (+) a b
+      ESub s (EInt _ a) (EInt _ b) -> binary s (-) a b
+      EMul s (EInt _ a) (EInt _ b) -> binary s (*) a b
+      EDiv s (EInt _ a) (EInt _ b) | (mkInteger b :: Integer) /= 0 -> binary s quot a b
+      ERem s (EInt _ a) (EInt _ b) | (mkInteger b :: Integer) /= 0 -> binary s rem a b
+      _ -> e
+    integer s n = EInt s $ PosInteger ((0, 0), show (n :: Integer))
+    binary s op a b = integer s $ op (mkInteger a) (mkInteger b)
+    sign ('-' : n) = n
+    sign n = '-' : n
 
 sugarClafer :: IClafer -> Clafer
 sugarClafer (IClafer s modifiers' gcard' _ uid' _ super' reference' crd' _ elements' _) =

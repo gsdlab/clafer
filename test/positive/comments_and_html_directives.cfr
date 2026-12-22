@@ -1,5 +1,5 @@
-//# OPTIONS --self-contained --add-graph --add-comments
-// Comments and the //# FRAGMENT, STATS, SUMMARY and GRAPH directives in the HTML output with --add-comments; the "N|" prefixes are line numbers.
+//# OPTIONS --self-contained --add-comments
+// Comments and HTML directive placeholders with --add-comments; graph expansion is covered by the CLI tests. The "N|" prefixes are line numbers.
 //# STATS
 
 /*
