@@ -26,6 +26,23 @@ def cases():
     yield "x\n  k ?\n    leaf\n[ no x.k ]\n[ no x.k.leaf.parent.parent ]\n", True, True
     yield "x ?\n  k\n[ no x ]\n[ no x.k.parent ]\n", True, True
     yield "x\n  k 2\n[ #x.k.parent = 1 ]\n", True, True
+    # Quantified parent domains retain their meaning when the scope heuristic skips them.
+    for present in (False, True):
+        source = f"x\n  k ?\n[ {'some' if present else 'no'} x.k ]\n"
+        for quantifier, expected in [("some", present), ("one", present), ("all", True),
+                                     ("no", not present), ("lone", True)]:
+            yield source + f"[ {quantifier} z : x.k.parent | z = x ]\n", expected, True
+        # Supported form of a reference restricted to parents with a child.
+        yield source + "r -> x\n[ r.dref in x.k.parent ]\n", present, True
+    yield inherited + "[ some z : (x ++ y).k.parent | z = x ]\n", True, True
+    yield inherited + "[ some z : (x ++ y).k.parent | z = y ]\n", False, True
+    yield inherited + "r -> A\n[ r.dref in (x ++ y).k.parent ]\n[ r.dref = y ]\n", False, True
+    yield inherited + "r -> A\n[ r.dref in (x ++ y).k.parent ]\n[ r.dref = x ]\n", True, True
+    yield "x\n  k ?\n    leaf\n[ no x.k ]\n[ some z : x.k.leaf.parent.parent | z = x ]\n", False, True
+    yield "x 2\n  k\n[ some disj a; b : x.k.parent | a != b ]\n", True, True
+    yield "x\n  k 2\n[ some disj a; b : x.k.parent | a != b ]\n", False, True
+    # Keep the existing scope inference for direct declaration paths.
+    yield "x\n  k 0..2\n[ some disj a; b : x.k | a != b ]\n", True, True
     for a in (False, True):
         for b in (False, True):
             source = ("a -> integer ? = 2\nb -> integer ? = 3\n"
