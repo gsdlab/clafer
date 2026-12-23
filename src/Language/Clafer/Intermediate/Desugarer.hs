@@ -568,7 +568,7 @@ desugarExp' x = let x' =  translateTmpPatterns x in case x' of
 desugarOp :: (a -> PExp) -> String -> [a] -> IExp
 desugarOp f op' exps' =
     if (op' == iIfThenElse)
-      then IFunExp op' $ (desugarPath $ head mappedList) : (map reducePExp $ tail mappedList)
+      then IFunExp op' $ (desugarPath $ head mappedList) : tail mappedList
       else IFunExp op' $ map (trans.f) exps'
     where
       mappedList = map f exps'
@@ -685,7 +685,9 @@ sugarExp' x = case x of
 
 
 desugarPath :: PExp -> PExp
-desugarPath (PExp iType' pid' pos' x) = reducePExp $ PExp iType' pid' pos' result
+-- Keep child.parent navigation: it filters out parents whose child set is empty.
+-- Names and effective cardinalities are not resolved at this stage (#148).
+desugarPath (PExp iType' pid' pos' x) = PExp iType' pid' pos' result
   where
   result = case x of
     -- A let in a Boolean position coerces its body, not the let itself.
@@ -703,27 +705,6 @@ isSetExp :: IExp -> Bool
 isSetExp (IClaferId _ _ _ _)  = True
 isSetExp (IFunExp op' _) = op' `elem` setBinOps
 isSetExp _ = False
-
-
--- reduce parent
-reducePExp :: PExp -> PExp
-reducePExp (PExp t pid' pos' x) = PExp t pid' pos' $ reduceIExp x
-
-reduceIExp :: IExp -> IExp
-reduceIExp (IDeclPExp quant' decls' pexp) = IDeclPExp quant' decls' $ reducePExp pexp
-reduceIExp (ILet v val body') = ILet v (reducePExp val) (reducePExp body')
-reduceIExp (IFunExp op' exps') = redNav $ IFunExp op' $ map redExps exps'
-    where
-    (redNav, redExps) = if op' == iJoin then (reduceNav, id) else (id, reducePExp)
-reduceIExp x = x
-
-reduceNav :: IExp -> IExp
-reduceNav x@(IFunExp op' exps'@((PExp _ _ _ iexp@(IFunExp _ (pexp0:pexp:_))):pPexp:_)) =
-  if op' == iJoin && isParent pPexp && isClaferName pexp
-  then reduceNav $ _exp pexp0
-  else x{_exps = (head exps'){_exp = reduceIExp iexp} :
-                tail exps'}
-reduceNav x = x
 
 
 desugarDecl :: Bool -> Decl -> IDecl

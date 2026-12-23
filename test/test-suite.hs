@@ -614,6 +614,42 @@ case_ExplicitDrefNavigation = do
         Right _ -> return ()
         Left errs' -> assertFailure $ show errs'
 
+-- #148: a downward navigation followed by parent filters out owners with no child.
+-- Desugaring has neither resolved names nor effective cardinalities to prove totality.
+case_ParentNavigationPreservesChildren :: Assertion
+case_ParentNavigationPreservesChildren = do
+    forM_ [False, True] $ \core' ->
+      forM_ [ (unlines ["x", "  k ?", "[ no x.k ]", "[ x.k.parent = x ]"], "x.k.parent")
+            , (unlines ["abstract A", "  k ?", "x : A", "y : A", "[ (x ++ y).k.parent = x ]"], ".k.parent")
+            , (unlines ["xor x", "  k", "  other", "[ no x.k.parent ]"], "x.k.parent")
+            , (unlines ["x", "  k ?", "    leaf", "[ no x.k.leaf.parent.parent ]"], "x.k.leaf.parent.parent")
+            , (unlines ["x", "  k ?", "[ all p : x | no p.k.parent ]"], "p.k.parent")
+            ] $ \(source, path) ->
+        case compileOneFragment defaultClaferArgs{mode = [Clafer, Alloy, Choco], core = core'} source of
+          Left errs' -> assertFailure $ show errs'
+          Right results -> do
+            let explicit = outputCode $ fromJust $ Map.lookup Clafer results
+                choco = outputCode $ fromJust $ Map.lookup Choco results
+                alloy = outputCode $ fromJust $ Map.lookup Alloy results
+            (path `isInfixOf` explicit) @? explicit
+            ("joinParent(" `isInfixOf` choco) @? choco
+            ("~@r_" `isInfixOf` alloy) @? alloy
+
+-- Michal's #149 review: relations in quantified domains are not declaration cardinalities.
+case_ParentNavigationQuantifierScopes :: Assertion
+case_ParentNavigationQuantifierScopes =
+    forM_ [False, True] $ \core' ->
+      forM_ ["some", "one", "all", "no", "lone"] $ \quantifier ->
+        forM_ [("x\n  k ?\n", "x.k.parent"),
+               ("abstract A\n  k ?\nx : A\ny : A\n", "(x ++ y).k.parent"),
+               ("abstract A\n  k ?\nx : A\ny : A\n", "(if some x.k then x else y).k.parent"),
+               ("x\n  k ?\n    leaf\n", "x.k.leaf.parent.parent")] $ \(model, domain) ->
+          case compileOneFragment defaultClaferArgs{mode = [Clafer, Alloy, Choco], core = core'}
+                 (model ++ "[ " ++ quantifier ++ " z : " ++ domain ++ " | z = x ]\n") of
+            Left errs' -> assertFailure $ show errs'
+            Right results -> forM_ (Map.elems results) $ \r ->
+              assertBool domain (length (outputCode r) > 0)
+
 -- The parent of an instance of a top-level clafer is the synthetic root, a navigation from which
 -- is a navigation from the top level (#112).
 case_ParentOfTopLevel :: Assertion
@@ -1760,3 +1796,19 @@ case_UnsupportedReferenceTargets = do
             assertBool "position in target" (column >= 7)
             message @?= "A reference's target must be a name, a path or a set expression"
           r -> assertFailure $ either show (const "unsupported target compiled") r
+
+-- A relation cannot be used as the backend's reference type. The diagnostic must also
+-- precede forward-reference lookup and explicit/Choco generation, which used to emit parent.
+case_ParentReferenceTargetDiagnostic :: Assertion
+case_ParentReferenceTargetDiagnostic =
+  forM_ [False, True] $ \skip ->
+    forM_ [Alloy, AlloyLtl, Choco, Clafer] $ \m ->
+      forM_ ["x.k.parent", "x.k.parent ++ x", "x.k.leaf.parent.parent"] $ \target ->
+        forM_ ["", "earlier -> r\n"] $ \prefix ->
+          case compileOneFragment defaultClaferArgs{mode = [m], skip_resolver = skip}
+                 (prefix ++ "x\n  k ?\n    leaf\nr -> " ++ target ++ "\n") of
+            Left [SemanticErr ErrPos{modelPos = Pos line column} message] -> do
+              line @?= if null prefix then 4 else 5
+              assertBool "position in reference target" (column >= 6)
+              message @?= "A reference target cannot end in 'parent'; name its target type and constrain the reference with 'in'"
+            r -> assertFailure $ either show (const "unsupported parent target compiled") r

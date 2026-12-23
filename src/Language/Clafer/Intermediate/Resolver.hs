@@ -62,6 +62,11 @@ checkReferenceTargets imodule =
         throwError $ SemanticErr (_inPos node)
           "Arithmetic in a reference target must be closed integer arithmetic with a nonzero divisor"
       checkTarget (_ref ref)
+      -- A terminal parent is a relation, not a declaration that the backends can use
+      -- as a reference type. Reject it before lookup or generation loses the path.
+      when (parentIdent `elem` getRefIds (_ref ref)) $
+        throwError $ SemanticErr (_inPos $ _ref ref)
+          "A reference target cannot end in 'parent'; name its target type and constrain the reference with 'in'"
   where
     arithmetic PExp{_exp = IFunExp op args} =
       (op == iMin && length args == 1) || (op `elem` arithBinOps && length args == 2)
