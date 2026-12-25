@@ -1,5 +1,7 @@
 ##### Clafer Version 0.6.2, Unreleased
 
+* Builds with GHC 9.12.5 (Stackage lts-25.2).
+
 * Child-to-parent navigation preserves absence: `x.k.parent` is empty when `x.k` is empty, and `(x ++ y).k.parent` selects only parents with a `k`. The compiler no longer removes this presence filter before name and cardinality resolution. Quantifying over these paths no longer crashes scope inference; scope bounds still come from declarations, defaults and other constraints. Unsupported reference targets ending in `parent`, such as `r -> x.k.parent`, report a source-positioned diagnostic instead of crashing or generating invalid output: declare `r -> x` and constrain `[ r.dref in x.k.parent ]` instead ([#148](https://github.com/gsdlab/clafer/issues/148), [#149](https://github.com/gsdlab/clafer/pull/149)).
 * Clarified missing integer values in the language reference, following the accepted Clafer semantics: scalar arithmetic converts an empty integer collection to zero; explicit `sum` and `product` omit absent references, with empty identities zero and one. Use `product (a ++ b)` for the product of present values. Scalar multiplication retains its existing meaning ([#65](https://github.com/gsdlab/clafer/issues/65), [#149](https://github.com/gsdlab/clafer/pull/149)).
 

@@ -1,5 +1,5 @@
-# for GHC-9.12.4
-resolver: nightly-2026-12-04
+# for GHC-9.12.5
+resolver: lts-25.2
 
 flags:
   # The test suite that compiles the models in test/positive and test/negative.
@@ -10,6 +10,7 @@ packages:
 
 # GHC compiles the modules of a package on 8 threads, which takes a third less time than one
 # thread; 16 threads are not faster.
-# (build: semaphore: true, GHC's -jsem, fails with Stack 3.11.1: "semOpen: does not exist".)
+# (build: semaphore: true, GHC's -jsem, has no effect with Stack 3.11.1: it speaks version 1 of the
+# semaphore protocol, GHC 9.12.5 version 2, so GHC warns and compiles sequentially.)
 ghc-options:
   "$everything": -j8
