@@ -102,7 +102,7 @@ Clafer is available on [Hackage](https://hackage.haskell.org/package/clafer) and
 
 Dependencies
 
-* `ghc-9.6.7` or `ghc-9.12.4`
+* `ghc-9.6.7` or `ghc-9.12.5`
 * `cabal-install-3.10.3` or newer
 
 1. Use [`ghcup`](https://www.haskell.org/ghcup/) to install `ghc` and `cabal`
