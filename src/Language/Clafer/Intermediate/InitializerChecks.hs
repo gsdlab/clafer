@@ -21,7 +21,7 @@
 -}
 {-# LANGUAGE NamedFieldPuns #-}
 {- | The forms of the initializers on which their lowering to core is undefined, and the
-     initializers that no instance can satisfy (gsdlab/clafer#126, kbak/clafer-semantics#170).
+     initializers that no instance can satisfy (gsdlab/clafer#126, gsdlab/clafer-semantics#170).
 
      The errors are the support limits of the contract: on these forms, the clocks of @:=@
      ("Language.Clafer.Intermediate.Initializers") have no meaning. They are reported before
@@ -33,7 +33,7 @@
      * On a top-level abstract clafer with @:=@ and no written clock, a written multiplicity other
        than @*@ (or @0..*@) has no meaning ('unsupportedInitializerBounds'), e.g.,
        @abstract Val -> integer ? := 1@; with @:= each@ or @:= together@, every multiplicity is
-       supported (kbak/clafer-semantics#194).
+       supported (gsdlab/clafer-semantics#194).
 
      The warning is for a well-formed conflict: an initializer of several values for a single
      reference, e.g., @x -> integer ? := 1, 2@, or for each instance, e.g.,
@@ -150,7 +150,7 @@ unsupportedInitialValues iModule =
 --   clock and with a written multiplicity other than @*@ or @0..*@, at the positions of the
 --   multiplicities. On a top-level abstract clafer, which has no parent, @*@ makes @:=@ initialize
 --   all its instances at time zero, and other multiplicities do not choose a clock
---   (kbak/clafer-semantics#170, #194): the bound is neither dropped nor read per parent, and
+--   (gsdlab/clafer-semantics#170, #194): the bound is neither dropped nor read per parent, and
 --   @:= each@ or @:= together@ chooses the clock. The contract classifies only the top-level
 --   abstract clafers: on a nested one, @*@ makes @:=@ a set initializer under the parent, as for
 --   a concrete clafer (the meaning of the multiplicity of an abstract clafer as a bound on the
@@ -173,7 +173,7 @@ unsupportedInitializerBounds (Module _ declarations) =
 -- | The errors for the initializers @:=@ without a written clock in an explicit model
 --   (@--explicit@), at the positions of the @:=@. An explicit model writes everything out, and
 --   the clock of @:=@ is either @each@ or @together@ there: the rich explicit model prints it
---   (kbak/clafer-semantics#194), and chocosolver's explicit parser requires it, so that both read
+--   (gsdlab/clafer-semantics#194), and chocosolver's explicit parser requires it, so that both read
 --   the same models.
 clocklessInitializers :: Module -> [CErr Span]
 clocklessInitializers ast' =
@@ -192,7 +192,7 @@ clocklessInitializers ast' =
 --   cannot equal several targets. These are the initializers of the clafers with at most one
 --   instance under a parent, and the per-instance @:= each@ of the others, e.g.,
 --   @xs -> integer * := each 1, 2@, which each instance has to equal at its birth
---   (kbak/clafer-semantics#194). Such a model is well-formed, so this is a warning. The
+--   (gsdlab/clafer-semantics#194). Such a model is well-formed, so this is a warning. The
 --   initializers of abstract clafers are not single references: @=@ there is a constraint on all
 --   instances together, and a per-instance @:=@ is an error ('unsupportedInitialValues').
 severalValues :: IModule -> [(IClafer, PExp, Bool, Bool)]

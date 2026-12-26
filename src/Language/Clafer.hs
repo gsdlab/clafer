@@ -967,7 +967,7 @@ showDoubleUnderscoreNames files iModule = unlines
 
 -- | The clafers with an initializer @:=@ under an inherited constant initializer @=@, e.g.,
 --   @v : Val := 2@ under @abstract Val -> integer = 2@, each with the nearest such super clafer.
---   Inheritance is pure strengthening (kbak/clafer-semantics#164): the own initializer is added
+--   Inheritance is pure strengthening (gsdlab/clafer-semantics#164): the own initializer is added
 --   to the inherited one and does not redefine it. Since @=@ fixes the value in every state, the
 --   @:=@ repeats it or conflicts with it; the warning does not decide which (gsdlab/clafer#124).
 --   The kinds of the initializers come from the AST, since the desugarer turns them into

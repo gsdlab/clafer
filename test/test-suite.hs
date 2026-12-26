@@ -712,8 +712,8 @@ case_FinalInheritedReference =
                 , "tesla : Car", "    " ++ modifier ++ " motor : engine" ]) of
             Right r -> let explicit = outputCode $ fromJust $ Map.lookup Clafer r
                            -- final and finalref fix the reference of each motor, finaltarget the
-                           -- targets of the motors of a tesla (kbak/clafer-semantics#127), as
-                           -- constraints of the core (kbak/clafer-semantics#192)
+                           -- targets of the motors of a tesla (gsdlab/clafer-semantics#127), as
+                           -- constraints of the core (gsdlab/clafer-semantics#192)
                            eachFixed = "[all motor_1 : this | all motor_2 : motor_1.dref | X ((some motor_1.dref) => (motor_2 in motor_1.dref))]" `isInfixOf` explicit
                            targetsFixed = "[all motor_2 : this.dref | X (motor_2 in this.parent.motor.dref)]" `isInfixOf` explicit
                        in (eachFixed, targetsFixed, "final" `isInfixOf` explicit) == (modifier `elem` ["final", "finalref"], modifier == "finaltarget", False)
@@ -727,7 +727,7 @@ case_SelfInheritanceReported =
         Left errs' -> ("inherits from itself" `isInfixOf` show errs') @? "Unexpected errors\n" ++ show errs'
         Right _ -> assertFailure "abstract A : A compiled"
 
--- The initializer := is the initial value of a reference (kbak/clafer-semantics#164): the same as
+-- The initializer := is the initial value of a reference (gsdlab/clafer-semantics#164): the same as
 -- = in a static model, and the value in the first state of each lifetime of the clafer in a
 -- temporal model. It is no longer an assertion (#116).
 case_InitialValue :: Assertion
@@ -947,7 +947,7 @@ case_CoreInitializers = do
         hasNot core' unexpected = do
             x <- explicit core'
             not (unexpected `isInfixOf` x) @? (unexpected ++ " in\n" ++ x)
-    -- rich: as written, with the clocks of := (kbak/clafer-semantics#194)
+    -- rich: as written, with the clocks of := (gsdlab/clafer-semantics#194)
     has False "0..* x -> int 0..1 := each 1 {}"
     has False "0..* y -> int 1..1 = 2 {}"
     has False "0..* xs -> int 0..* := together 1 ++ 2 {}"
@@ -970,7 +970,7 @@ case_CoreInitializers = do
     hasNot True ":="
     hasNot True "= 2 {}"
 
--- The written clocks of := (kbak/clafer-semantics#194): := each initializes each instance at its
+-- The written clocks of := (gsdlab/clafer-semantics#194): := each initializes each instance at its
 -- birth and := together the instances under a parent at its birth (all the instances of a
 -- top-level abstract clafer at time zero), whatever the multiplicity. On a concrete clafer with
 -- more than one instance, := each is one equation for each instance, also in a static model,
@@ -1011,7 +1011,7 @@ case_InitializerClocks = do
       y <- explicit core' (lines x)
       x == y @? ("Not a fixpoint (core: " ++ show core' ++ "):\n" ++ x ++ "\n" ++ y)
 
--- The support limits of the initializers (#126, kbak/clafer-semantics#170): a per-instance :=
+-- The support limits of the initializers (#126, gsdlab/clafer-semantics#170): a per-instance :=
 -- of an abstract clafer needs a value with at most one element, and on an abstract clafer
 -- with :=, a multiplicity other than * has no meaning. Every mode rejects them, also the rich
 -- explicit model, which would otherwise print them as supported forms, in static and temporal
@@ -1066,7 +1066,7 @@ case_InitializerDiagnostics = do
     -- the multiplicity of an abstract clafer with :=, as written
     forM_ ["?", "1", "2", "1..*", "+", "0..3"] $ \m -> do
       rejected ("the top-level abstract clafer Val with the multiplicity " ++ m ++ " " ++ bound) ("abstract Val -> integer " ++ m ++ " := 1\nv : Val\n")
-      -- with an explicit clock, every multiplicity (kbak/clafer-semantics#194), with the scalar
+      -- with an explicit clock, every multiplicity (gsdlab/clafer-semantics#194), with the scalar
       -- admission of a per-instance := of an abstract clafer
       admitted $ "abstract Val -> integer " ++ m ++ " := each 1\nv : Val\n"
       admitted $ "abstract Val -> integer " ++ m ++ " := together 1, 2\nv : Val\n"
@@ -1085,14 +1085,14 @@ case_InitializerDiagnostics = do
     (several `isInfixOf` warnings "P\n  x -> integer ? := 1, 2\n") @? "No warning for := 1, 2"
     ("initializer '='" `isInfixOf` warnings "P\n  x -> integer ? = 1, 2\n") @? "No warning for = 1, 2"
     (several `isInfixOf` warnings "P\n  x -> integer ? := together 1, 2\n") @? "No warning for := together 1, 2"
-    -- each instance with several values (kbak/clafer-semantics#194)
+    -- each instance with several values (gsdlab/clafer-semantics#194)
     (severalEach `isInfixOf` warnings "P\n  xs -> integer * := each 1, 2\n") @? "No warning for := each 1, 2"
     mapM_ (\m -> not (several `isInfixOf` warnings m || severalEach `isInfixOf` warnings m) @? "Warning for\n" ++ m)
       [ "P\n  x -> integer ? := 1, 1\n", "P\n  xs -> integer * := 1, 2\n", "P\n  x -> integer ? := 1\n"
       , "abstract Val -> integer = 1, 2\nv : Val\n", "P\n  xs -> integer * := together 1, 2\n"
       , "P\n  xs -> integer * := each 1, 1\n" ]
 
--- The finality modifiers are constraints of the core (kbak/clafer-semantics#192): the explicit
+-- The finality modifiers are constraints of the core (gsdlab/clafer-semantics#192): the explicit
 -- core model has no modifier left, compiles to itself, and the rich model keeps the modifiers.
 case_FinalityLowered :: Assertion
 case_FinalityLowered = do
@@ -1114,7 +1114,7 @@ case_FinalityLowered = do
     y <- explicit True (lines x)
     x == y @? ("Not a fixpoint:\n" ++ x ++ "\n" ++ y)
 
--- The modifier initial is a constraint of the parent in the core (kbak/clafer-semantics#195):
+-- The modifier initial is a constraint of the parent in the core (gsdlab/clafer-semantics#195):
 -- the parent has an instance in its first state, the model at the start of the trace at the top
 -- level; a subclafer of a top-level abstract clafer inherits it. The rich model keeps it.
 case_InitialLowered :: Assertion
@@ -1171,7 +1171,7 @@ case_RecordProvenance = do
     ("\"_eOrigin\"" `isInfixOf` jsonWith && "\"_cOrigin\"" `isInfixOf` jsonWith) @? "no origin in the JSON with the flag"
 
 -- The multiplicity of an abstract clafer bounds the number of all its instances (#129,
--- kbak/clafer-semantics#193): globally at the top level, per parent instance when nested, in
+-- gsdlab/clafer-semantics#193): globally at the top level, per parent instance when nested, in
 -- every state. The rich model keeps it as written, the core has it as a constraint, which
 -- static and temporal Alloy and Choco get, and a subclafer's multiplicity is not checked
 -- against it. Only the authored multiplicity is a bound.

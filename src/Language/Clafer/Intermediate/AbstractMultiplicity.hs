@@ -19,7 +19,7 @@
  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  SOFTWARE.
 -}
-{- | The multiplicity of an abstract clafer (gsdlab/clafer#129, kbak/clafer-semantics#193): an
+{- | The multiplicity of an abstract clafer (gsdlab/clafer#129, gsdlab/clafer-semantics#193): an
      authored multiplicity bounds the number of all the instances of the abstract clafer, of all
      its subclafers together. For a top-level abstract clafer, the count is global, across all the
      actual parents; for a nested one, it is per instance of its declared parent. In a temporal
