@@ -1,4 +1,4 @@
-// The written clocks of := (kbak/clafer-semantics#194): := each initializes each instance at
+// The written clocks of := (gsdlab/clafer-semantics#194): := each initializes each instance at
 // its birth, and := together the instances under a parent at its birth (all the instances of
 // a top-level abstract clafer at time zero), whatever the multiplicity.
 // In a static model, which has a single state, := each is an equation for each instance: both

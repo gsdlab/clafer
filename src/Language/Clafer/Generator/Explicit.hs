@@ -41,7 +41,7 @@ import Language.Clafer.Intermediate.Intclafer
 --   which are JavaScript, are left out.
 --   The explicit model keeps the enumerations, initializers, behavioral patterns and
 --   transitions, and writes the clock of every initializer @:=@, @:= each@ or @:= together@
---   (kbak/clafer-semantics#194), so that its meaning does not depend on the multiplicity; its core, from the IR that "Language.Clafer.Intermediate.Core" lowers, is
+--   (gsdlab/clafer-semantics#194), so that its meaning does not depend on the multiplicity; its core, from the IR that "Language.Clafer.Intermediate.Core" lowers, is
 --   what the backends solve (for a static model, what chocosolver solves).
 --   A temporal model has its temporal modifiers and operators, which chocosolver does not
 --   read, and its trace length among the options.

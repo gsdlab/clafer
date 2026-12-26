@@ -1,5 +1,5 @@
 // noclafer is the empty set: no instance of any clafer, the dual of clafer, the union of all
-// clafers (kbak/clafer-semantics#134). Like root, it is a reserved name, never declared; its type
+// clafers (gsdlab/clafer-semantics#134). Like root, it is a reserved name, never declared; its type
 // is a subtype of every clafer type. All the assertions hold.
 abstract Thing
 a : Thing 0..2

@@ -631,7 +631,7 @@ binOps = logBinOps ++ relBinOps ++ arithBinOps ++ setBinOps
 temporalModifiers :: [String]
 temporalModifiers = [ "final", "initial" ]
 
--- | The clocks of an initializer @:=@: @:= each e@ and @:= together e@ (kbak/clafer-semantics#194)
+-- | The clocks of an initializer @:=@: @:= each e@ and @:= together e@ (gsdlab/clafer-semantics#194)
 initializerClocks :: [String]
 initializerClocks = [ "each", "together" ]
 
@@ -712,7 +712,7 @@ childrenIdent :: String
 childrenIdent = "children"
 
 -- | The empty set: no instance of any clafer, the dual of @clafer@, the union of all clafers. Like
--- | the root, it is not declared; its type is a subtype of every clafer type (kbak/clafer-semantics#134).
+-- | the root, it is not declared; its type is a subtype of every clafer type (gsdlab/clafer-semantics#134).
 noClaferIdent :: String
 noClaferIdent = "noclafer"
 

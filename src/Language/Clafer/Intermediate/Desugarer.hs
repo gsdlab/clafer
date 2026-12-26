@@ -256,9 +256,9 @@ desugarRefModifiers mods = nub $ mapMaybe refModifier mods
 --   @x -> T := e@ is the equation @x = e@, which the name resolver and the type checker treat as a
 --   constraint of the parent, where @e@ is written. The clock of @:=@ is the written one, @:= each e@
 --   (each instance at its birth) or @:= together e@ (all the instances under a parent at its birth;
---   kbak/clafer-semantics#194); without one, whether it is a set initializer depends on
+--   gsdlab/clafer-semantics#194); without one, whether it is a set initializer depends on
 --   the multiplicity written for @x@, which is known only here: an abstract clafer has none, and
---   its default (@0..*@) is not a written @*@ (kbak/clafer-semantics#170). The backends give it
+--   its default (@0..*@) is not a written @*@ (gsdlab/clafer-semantics#170). The backends give it
 --   its meaning ("Language.Clafer.Intermediate.Initializers").
 desugarInit :: Maybe Interval -> PosIdent -> Init -> [IElement]
 desugarInit _ _ (InitEmpty _) = []

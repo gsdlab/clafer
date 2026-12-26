@@ -22,7 +22,7 @@ and the model was hard to read and to map back to what was written: for example,
 
 ## The roles of the two models
 
-Decided for 0.6.0 (kbak/clafer-semantics#200; the design is in clafer-tools'
+Decided for 0.6.0 (gsdlab/clafer-semantics#200; the design is in clafer-tools'
 `design/explicit-core.md`):
 
 - **The rich explicit model is what the backends read.** Each backend lowers it to what it
@@ -48,7 +48,7 @@ reads the rich model.
 
 "Lower everything that can be lowered" has no useful end: `a => b` is `!a || b`, and
 `once p` is `true since p`. The semantics does lower that far: `Formula.lower`
-(kbak/clafer-semantics, `Clafer/Behavioral/Lowering.lean`) leaves only `not`, `and`, `or`,
+(gsdlab/clafer-semantics, `Clafer/Behavioral/Lowering.lean`) leaves only `not`, `and`, `or`,
 `next`, `eventually`, `always`, `strongUntil`, `weakUntil`, `previous`, `since` and the
 quantifiers, with a lifetime guard on every temporal operator, which is a normal form for
 proofs. Printed as Clafer it would explain nothing about Clafer: those rewrites are
@@ -155,7 +155,7 @@ is the context instance while it exists and empty otherwise, so `some this` is i
 and no quantifier has to capture it. The birth needs the presence: under `X`, the anchor is
 evaluated in later states, where the instance may be gone, and `!(previous (some this))` alone
 would hold in the second state of an absence, a birth that did not happen
-(kbak/clafer-semantics#200, `nested_initially_requires_current_presence`).
+(gsdlab/clafer-semantics#200, `nested_initially_requires_current_presence`).
 
 **An anchor has the sign of its place.** In the semantics, a negation goes into the anchor:
 `!(initially p)` is `initially !p`, which holds wherever the instance is not born
@@ -190,7 +190,7 @@ can be undefined, as in the strict domain of the formalization
 (`Clafer/Behavioral/PartialLowering.lean`), the first is defined on a trace where `x` is `0`
 after the first state and the second is not. Both hold on the same traces, which is what the
 core preserves and what the backends solve, but a reader of the core cannot tell the two
-apart (kbak/clafer-semantics#200). **Definedness is a property of the rich model:** a checker of
+apart (gsdlab/clafer-semantics#200). **Definedness is a property of the rich model:** a checker of
 definedness reads the rich explicit model, which keeps `initially` and `finally` as written, as
 the semantics computes the domain from the source formula, before the lowering
 (`Formula.checkedCore`, `domainFormula`). Clafer does not check definedness itself.
@@ -282,7 +282,7 @@ In a temporal model, the enumeration and its literals are final, in both.
 
 `x -> T = e` and `x -> T := e` are an element of `x` in the IR (`IEInitializer`), with the
 equation `x.dref = e` in the context of the parent of `x`. The rich explicit model prints
-them after the multiplicity, with the clock of every `:=` (kbak/clafer-semantics#194), e.g.,
+them after the multiplicity, with the clock of every `:=` (gsdlab/clafer-semantics#194), e.g.,
 `0..* x -> int 0..1 := each this.A__y.dref + 1 {` and `0..* xs -> int 0..* := together 1 ++ 2 {}`,
 so that its meaning does not depend on the multiplicity; an abstract clafer always has its
 multiplicity, `0..*` when none was written. The core:
@@ -297,7 +297,7 @@ multiplicity, `0..*` when none was written. The core:
   instance, `[ ((some this) && (!(previous (some this)))) => (this.dref = e') ]` (see
   [the anchors](#the-anchors-and-the-abstract-multiplicities)), and so the `initially` of the
   next one.
-- `:=` of a set of instances (`xs -> T * := e`, kbak/clafer-semantics#170):
+- `:=` of a set of instances (`xs -> T * := e`, gsdlab/clafer-semantics#170):
   `[ initially (some xs => xs.dref = e) ]` in the parent, also when `e` has temporal
   operators, since the parent is the context of `e`; for a top-level abstract clafer with `*`,
   `[ initially (some X => X.dref = e) ]` at the top level (time zero).
@@ -313,19 +313,19 @@ case `CoreInitializers`). See
 [initial-value.md](initial-value.md) for the meaning.
 
 The clock is written because, without it, a written `*` or `0..*` made `:=` a set initializer
-(kbak/clafer-semantics#170). The rich explicit model then had to leave out the multiplicity of
+(gsdlab/clafer-semantics#170). The rich explicit model then had to leave out the multiplicity of
 an abstract clafer with a per-instance `:=`, so its meaning depended on a missing token.
 
 ### Temporal modifiers
 
-`final`, `finalref` and `finaltarget` (kbak/clafer-semantics#192,
+`final`, `finalref` and `finaltarget` (gsdlab/clafer-semantics#192,
 `Language.Clafer.Intermediate.Finality`) each keep a set from one state to the next while the
 parent exists, without additions (`previous`) and without losses (`X`). The constraints are in
 the context of the clafer, where a quantifier captures the instance, since `this` is empty in a
 state in which the instance does not exist. The temporal Alloy output of the test models is
 equivalent to the one of 0.5.8 (Alloy, up to 10 states).
 
-`initial x` is `[ initially (some this.x) ]` in the parent (kbak/clafer-semantics#195): the
+`initial x` is `[ initially (some this.x) ]` in the parent (gsdlab/clafer-semantics#195): the
 parent has an `x` in the first state of each of its lifetimes. At the top level, the model has
 an `x` at the start of the trace. The core writes it with the birth of the parent,
 `[ ((some this) && (!(previous (some this)))) => (some this.x) ]`, and `[ (!(previous (some root))) => (some x) ]`

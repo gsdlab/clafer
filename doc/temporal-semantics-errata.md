@@ -9,7 +9,7 @@ Clafer 0.5.6 (November 2026) is the first implementation. It compiles temporal m
 Implementing the paper required the changes below, which were decided on 2026-10-28 and 2026-10-29 (T1–T4, T8), with T2 revised on 2026-11-03 and extended to negated obligations on 2026-11-04 ([gsdlab/clafer#110](https://github.com/gsdlab/clafer/issues/110)). Items T1, T3, T11 and T13 were corrected on 2026-11-04 after a review against the implementation ([gsdlab/clafer#111](https://github.com/gsdlab/clafer/issues/111)). The corrections were found while implementing and testing the semantics, and while checking the paper's examples for this document.
 Pages are the article's (`2:n`).
 
-The corrected semantics is formalized in Lean 4 in [clafer-semantics](https://github.com/kbak/clafer-semantics), completed in November 2026, with no further issues found (see [Formalization](#formalization)). The items below name what is proved about them.
+The corrected semantics is formalized in Lean 4 in [clafer-semantics](https://github.com/gsdlab/clafer-semantics), completed in November 2026, with no further issues found (see [Formalization](#formalization)). The items below name what is proved about them.
 
 The kinds of items are as in the [static errata](static-semantics-errata.md): **Correction**, **Change**, **Clarification**, **Extension**.
 
@@ -48,7 +48,7 @@ With the rule, `final xor s` with `initial a -->> b` and `b -->> a` has no trace
 - A scope bounds the instance identities across the trace, as in Alloy: an identity may be reused when an instance reappears, and the multiplicities bound the existing instances in each state. So a cyclic behaviour needs no more identities with a longer trace, but an instance that is replaced by another needs one more identity. `item` with `[ initially (all x : item | X no (x ** item)) ]` is mandatory in every state and has one instance in each, yet it has no trace at scope 1 and one at scope 2 (`tmp_scope_identities.cfr`, checked on 2026-11-04 with both scope strategies, 3 to 10 states).
 - An instance never changes its parent, also across its lifetimes: for any two states in which an instance exists, its parent is the same. Definition 5, item 3 compares adjacent states only, which allowed no reappearance; without item 2, it must be restated for any two states. In the Alloy output, the parent is a static field (`tmp_parent_across_lifetimes.cfr`).
 
-**Formalized:** a trace has one universe of identities with a fixed type and parent, and a set of live identities in each state; every state of a valid trace is a valid static configuration of its live instances, and a constant trace of a static instance is a trace of the model without temporal constraints ([traces and snapshots](https://github.com/kbak/clafer-semantics/blob/main/docs/behavioral-traces.md)).
+**Formalized:** a trace has one universe of identities with a fixed type and parent, and a set of live identities in each state; every state of a valid trace is a valid static configuration of its live instances, and a constant trace of a static instance is a trace of the model without temporal constraints ([traces and snapshots](https://github.com/gsdlab/clafer-semantics/blob/main/docs/behavioral-traces.md)).
 
 ## T2. Temporal obligations end with the parent of the context instance (change)
 
@@ -104,7 +104,7 @@ The negated parts of the patterns follow: in `never p between q and r`, the prem
 
 Checked on 2026-11-04 with Alloy 6.2.0 and claferIG, with both scope strategies, at the scopes 1 to 3 and with 3, 6 and 10 states (`tmp_negated_obligations.cfr` and claferIG's model tests): `(G !error) <=> !(F error)`, `!(X error) <=> X !error` and `!(error U !error) <=> (error W (!error && error))` hold, `[ !(F error) ]` lets the parent disappear, and with a `final` parent `[ F error ]` and `[ !(F error) ]` contradict each other.
 
-**Formalized:** the bound of both tables, pushing the negations first, is the semantics of [attachment and cancellation](https://github.com/kbak/clafer-semantics/blob/main/docs/behavioral-formulas.md#attachment-and-cancellation). It is proved that pushing the negations and then bounding by the parent gives plain LTL formulas with exactly the meaning of the source formula, for every operator, both signs, all bound variables and every state. A cancelled obligation does not resume when the parent reappears. A variable keeps the instance it was bound to across states, while navigation from it reads the current state.
+**Formalized:** the bound of both tables, pushing the negations first, is the semantics of [attachment and cancellation](https://github.com/gsdlab/clafer-semantics/blob/main/docs/behavioral-formulas.md#attachment-and-cancellation). It is proved that pushing the negations and then bounding by the parent gives plain LTL formulas with exactly the meaning of the source formula, for every operator, both signs, all bound variables and every state. A cancelled obligation does not resume when the parent reappears. A variable keeps the instance it was bound to across states, while navigation from it reads the current state.
 
 **Clafer 0.5.6 differs (a bug, [gsdlab/clafer#107](https://github.com/gsdlab/clafer/issues/107)):** it bounds the obligations by the context instance itself, not by its parent.
 Then `[ req=down --> movingDown ]` under `movingUp` lapses as soon as `movingUp` ends, so it only forces leaving `movingUp`, without fixing the next state.
@@ -159,7 +159,7 @@ a -->> b -->> c      // a => (this && a) U (b && (this && b) U c)
 ```
 
 A single transition keeps the paper's meaning.
-The formalization proves that this expansion of chains keeps the meaning of a chain ([transitions](https://github.com/kbak/clafer-semantics/blob/main/docs/behavioral-surface.md#transitions-and-attachment)).
+The formalization proves that this expansion of chains keeps the meaning of a chain ([transitions](https://github.com/gsdlab/clafer-semantics/blob/main/docs/behavioral-surface.md#transitions-and-attachment)).
 
 **Scenarios need an anchor.** A constraint holds in every state (T9), so an unanchored chain says "whenever `green`, this whole sequence follows", which is usually unsatisfiable.
 A scenario is anchored with `initially`, e.g. `[ initially (green --> yellow --> red) ]`.
@@ -192,7 +192,7 @@ This was checked on 2026-11-03 on a three-state window, and once on a variant th
 
 The paper's assertion fails in both models, because not every trace reaches `open`, e.g. a window that stays closed. The scenario model tells the two models apart.
 
-**Formalized:** an assertion fails exactly when some trace of the model is a counterexample, and a scenario is possible exactly when the model with the scenario's constraints has a trace ([models, assertions and scenarios](https://github.com/kbak/clafer-semantics/blob/main/docs/behavioral-surface.md#models-assertions-and-scenarios)). A counterexample is a trace on which the assertion does not hold, i.e. the classical negation of the whole assertion, not the assertion with a source `!` pushed inside as in T2.
+**Formalized:** an assertion fails exactly when some trace of the model is a counterexample, and a scenario is possible exactly when the model with the scenario's constraints has a trace ([models, assertions and scenarios](https://github.com/gsdlab/clafer-semantics/blob/main/docs/behavioral-surface.md#models-assertions-and-scenarios)). A counterexample is a trace on which the assertion does not hold, i.e. the classical negation of the whole assertion, not the assertion with a source `!` pushed inside as in T2.
 
 ## T6. The negative scenarios and the model-checking recipe (correction)
 
@@ -228,7 +228,7 @@ For the top level, the paper says that `initially` "simply prevents adding the d
 At the top level, it is the start of the trace.
 `initial c` requires an instance of `c` whenever its parent's lifetime begins.
 `finally ϕ` follows the paper: `ϕ` holds in the last state before the context instance disappears, and it is vacuous for an instance that never disappears.
-The formalization has the same anchors: they concern the context instance's own lifetimes, while the cancellation of T2 concerns its parent's ([anchors](https://github.com/kbak/clafer-semantics/blob/main/docs/behavioral-surface.md#transitions-and-attachment)).
+The formalization has the same anchors: they concern the context instance's own lifetimes, while the cancellation of T2 concerns its parent's ([anchors](https://github.com/gsdlab/clafer-semantics/blob/main/docs/behavioral-surface.md#transitions-and-attachment)).
 
 ## T8. `final` (clarification)
 
@@ -240,12 +240,12 @@ The examples use it for static structure: "the architecture is static" (p. 2:12)
 - **Shallow:** `final` fixes the instances of the clafer and its reference, not its children. To fix a feature model, mark each feature `final`, e.g. `final EU ?`. A feature then has one value per trace and may have another value in another trace.
 - **Lifetime:** with T1 and T2, the instances of a `final` clafer do not change while its parent instance exists. A parent that reappears may come back with other instances. A `final` clafer whose ancestors are all `final` exists unchanged in the whole trace, and the Alloy output makes its relation static.
 - **Inheritance:** `final` and `initial` are inherited from the super clafer, as in the paper. A refinement can add `final`, `finalref` or `finaltarget` to the reference that it inherits, e.g., `final motor : engine` under `abstract engine -> Engine`. Clafer 0.5.6 fixed only a reference that the clafer declares, so such a `final` fixed the instances of `motor` but not their reference, and `finalref` and `finaltarget` were ignored ([gsdlab/clafer#109](https://github.com/gsdlab/clafer/issues/109), fixed in 0.5.7).
-- **Extensions:** `finalref` fixes only the reference of each instance, while that instance exists. `finaltarget` fixes only the set of targets of the instances in their parent, while the parent instance exists: the instances may change and swap their targets, but a new instance points to one of the targets. `final` implies both. The paper does not define these modifiers. Up to 0.5.6, `finaltarget` fixed the reference of each instance, as `finalref` does; the distinction follows [kbak/clafer-semantics#127](https://github.com/kbak/clafer-semantics/issues/127) (0.5.7).
+- **Extensions:** `finalref` fixes only the reference of each instance, while that instance exists. `finaltarget` fixes only the set of targets of the instances in their parent, while the parent instance exists: the instances may change and swap their targets, but a new instance points to one of the targets. `final` implies both. The paper does not define these modifiers. Up to 0.5.6, `finaltarget` fixed the reference of each instance, as `finalref` does; the distinction follows [gsdlab/clafer-semantics#127](https://github.com/gsdlab/clafer-semantics/issues/127) (0.5.7).
 - **Enumerations:** in dynamic models, the literals of an `enum` are final ([gsdlab/clafer#92](https://github.com/gsdlab/clafer/issues/92)). In static models, they are not, so that they do not make a static model dynamic.
 
 The paper's rewrite has a typo: `this.d` should name `D`.
 
-**Formalized:** `final`, `finalref` and `finaltarget` as above, including the inherited ones; their expansions into constraints are proved to keep their meaning ([modifiers](https://github.com/kbak/clafer-semantics/blob/main/docs/behavioral-surface.md#modifiers-and-anchors)).
+**Formalized:** `final`, `finalref` and `finaltarget` as above, including the inherited ones; their expansions into constraints are proved to keep their meaning ([modifiers](https://github.com/gsdlab/clafer-semantics/blob/main/docs/behavioral-surface.md#modifiers-and-anchors)).
 
 ## T9. Constraints and patterns hold in every state (clarification)
 
@@ -257,12 +257,12 @@ A pattern without a scope holds on the whole trace from each state in which its 
 So at the top level, `[ sometime d ]` is `G F d`: `d` again and again.
 For "once", write `[ initially (sometime d) ]`.
 The scope `after q` starts at the first `q`, so at the top level each `q` starts a scope of its own, and `[ initially (s must precede p after q) ]` starts at the first `q` of the trace.
-Two expansions of Dwyer's patterns did not follow the scopes up to 0.5.6; 0.5.7 corrects them ([kbak/clafer-semantics#127](https://github.com/kbak/clafer-semantics/issues/127)):
+Two expansions of Dwyer's patterns did not follow the scopes up to 0.5.6; 0.5.7 corrects them ([gsdlab/clafer-semantics#127](https://github.com/gsdlab/clafer-semantics/issues/127)):
 
 - `s must follow p between q and r` checked only a `p` in the state of `q`: the brackets of Dwyer's `[]((Q & !R & <>R) -> ((P -> (!R U (S & !R))) U R))` were misplaced. Each `p` up to the next `r` needs an `s` before that `r`.
 - `s must precede p after q` was Dwyer's `[]!Q | <>(Q & (!P W S))`, which may start the scope at a later `q`, so q, p, q, s held. It starts at the first `q`: `<>Q -> (!Q U (Q & (!P W S)))`, as `lonce p after q` does. For the other patterns, a later `q` gives the same result.
 
-The formalization defines all six patterns in all five scopes over intervals of states, independently of their expansions into LTL, and proves that the expansions agree with these definitions for both signs ([patterns and scopes](https://github.com/kbak/clafer-semantics/blob/main/docs/behavioral-surface.md#patterns-and-scopes)).
+The formalization defines all six patterns in all five scopes over intervals of states, independently of their expansions into LTL, and proves that the expansions agree with these definitions for both signs ([patterns and scopes](https://github.com/gsdlab/clafer-semantics/blob/main/docs/behavioral-surface.md#patterns-and-scopes)).
 
 The test `tmp_betweenand01.cfr` had `[ sometime d ]` next to `always c between d and e` under an `xor`, which made it unsatisfiable. It now uses `initially`.
 
@@ -279,7 +279,7 @@ For numeric groups, the paper's rule is the tools' rule (S1 and S2 in the [stati
 
 - **Definition 3, item 4 (p. 2:25):** local injectivity needs `i2 ≠ i3`. Without it, `i2 = i3` requires `L(i2) ≠ L(i2)`. It also applies only to set references (`->`), since a bag reference (`->>`) may point to the same target more than once. The instances are those of one clafer under one parent, also when the clafer inherits the reference ([gsdlab/clafer#121](https://github.com/gsdlab/clafer/issues/121)); instances of different clafers may share a target, also when they inherit the reference from the same top-level abstract clafer, which has no parent ([gsdlab/clafer#125](https://github.com/gsdlab/clafer/issues/125)). Up to 0.5.8, the static Alloy output made the targets of all the instances of a top-level abstract clafer distinct, while the temporal output and chocosolver did not.
 - **Definition 2 (references):** an instance has one link function, so a reference that refines an inherited one, `r : Ref -> integer`, is the same reference seen through `r` and through `Ref` ([gsdlab/clafer#120](https://github.com/gsdlab/clafer/issues/120)). Up to 0.5.8, the temporal Alloy output let them have different targets.
-- **Definitions 2–3 (absent instances):** an instance that does not exist in a state has no reference there, as it has no children: a state is an instance of the model (reading A in [kbak/clafer-semantics#168](https://github.com/kbak/clafer-semantics/issues/168)). So an obligation on the value of an instance requires the instance to exist: `X (this.dref = 7)` fails if the instance disappears in the next state, unless the obligation lapses with its parent (T2). Negated comparisons hold for an absent instance: `X (this.dref != 7)` holds. Up to 0.5.8, the temporal Alloy output left the reference of an absent instance unconstrained, so a value that no trace shows could meet an obligation ([gsdlab/clafer#122](https://github.com/gsdlab/clafer/issues/122)).
+- **Definitions 2–3 (absent instances):** an instance that does not exist in a state has no reference there, as it has no children: a state is an instance of the model (reading A in [gsdlab/clafer-semantics#168](https://github.com/gsdlab/clafer-semantics/issues/168)). So an obligation on the value of an instance requires the instance to exist: `X (this.dref = 7)` fails if the instance disappears in the next state, unless the obligation lapses with its parent (T2). Negated comparisons hold for an absent instance: `X (this.dref != 7)` holds. Up to 0.5.8, the temporal Alloy output left the reference of an absent instance unconstrained, so a value that no trace shows could meet an obligation ([gsdlab/clafer#122](https://github.com/gsdlab/clafer/issues/122)).
 - **Definition 3, item 6 (a change, not a typo):** it applies the group of every clafer that types an instance over that clafer's own children. The tools count the own and the inherited children against the effective group (S3 in the [static errata](static-semantics-errata.md)), which changes the meaning of the definition.
 - **Definition 4 (p. 2:28):** in the case `e1 in e2`, `{i | ∃. (i, π) ∈ …}` lacks the bound variable: `∃π`.
 - **Definition 5, item 2 (p. 2:28):** `∀l > j. i ∉ I_j` should be `i ∉ I_l` (the item is dropped anyway, T1).
@@ -298,13 +298,13 @@ For numeric groups, the paper's rule is the tools' rule (S1 and S2 in the [stati
 "No counterexample" from claferIG's `check` holds only within the scopes and the maximum trace length.
 The Choco backend does not support temporal models.
 
-**Formalized:** evaluating a formula on a lasso gives exactly its truth on the infinite trace that the lasso represents, including the births, deaths and cancelled obligations at the loop ([finite verification](https://github.com/kbak/clafer-semantics/blob/main/docs/behavioral-verification.md)). This is about one given lasso: not every infinite trace is a lasso, and finding no lasso within a bound does not show that there is no trace.
+**Formalized:** evaluating a formula on a lasso gives exactly its truth on the infinite trace that the lasso represents, including the births, deaths and cancelled obligations at the loop ([finite verification](https://github.com/gsdlab/clafer-semantics/blob/main/docs/behavioral-verification.md)). This is about one given lasso: not every infinite trace is a lasso, and finding no lasso within a bound does not show that there is no trace.
 
 ## T14. The initializer `:=` is the initial value of a reference (change)
 
 **Paper (§6.1, p. 2:29):** the initializer sets the value of a reference: "constant `= exp` and default `:= exp`". The paper gives `:=` no semantics. §4.1 (pp. 2:13–2:14) explains why Clafer has initial clafers instead of default values: a default would need soft constraints, in a language of hard constraints.
 
-**Clafer 0.5.8:** `x -> T := e` gives `x` the value `e` in the first state of each of its lifetimes, as `initially` does for the context instance (T7), and leaves the later values free ([kbak/clafer-semantics#164](https://github.com/kbak/clafer-semantics/issues/164), [initial-value.md](initial-value.md)):
+**Clafer 0.5.8:** `x -> T := e` gives `x` the value `e` in the first state of each of its lifetimes, as `initially` does for the context instance (T7), and leaves the later values free ([gsdlab/clafer-semantics#164](https://github.com/gsdlab/clafer-semantics/issues/164), [initial-value.md](initial-value.md)):
 
 - It is `[ initially this.dref = e ]` in the context of `x`, with `e` resolved in the context of the parent, where it is written: `this` is the parent instance, and a name `y` is the sibling of `x` even if `x` has a child `y`. In the parent's context, `initially` would apply to the first state of the parent's lifetime, so an `x` created later would get no value.
 - A set initializer, `xs -> T * := e`, constrains the set of the instances under the parent: `[ initially (some xs => xs.dref = e) ]` in the parent's context. The instances created later are not initialized.
@@ -312,7 +312,7 @@ The Choco backend does not support temporal models.
 - A static model has a single state, so `:=` is `=`. An initializer does not make a model temporal.
 - The temporal operators in `e` keep the context of the parent too: their obligations last as long as the parent of the parent, and `initially` and `finally` in `e` refer to the lifetime of the parent ([gsdlab/clafer#123](https://github.com/gsdlab/clafer/issues/123)).
 
-Up to 0.5.7, `:=` compiled to an assertion `[ some x => x.dref = e ]` in every output ([gsdlab/clafer#116](https://github.com/gsdlab/clafer/issues/116)), so a model with another value had instances and a counterexample. A subclafer cannot replace an inherited `:=` (pure strengthening, reading A in kbak/clafer-semantics#164): its own `:=` or `=` is added to the inherited one, so `= 2` under `:= 2` fixes the value in every state, and `:= 3` has no instance. A `:=` under an inherited `=` does not redefine it either: both hold, so an equal value repeats it and another value leaves the subclafer without instances (an optional one stays absent). The compiler warns that the `:=` does not redefine the `=`, without claiming that it is redundant ([gsdlab/clafer#124](https://github.com/gsdlab/clafer/issues/124)).
+Up to 0.5.7, `:=` compiled to an assertion `[ some x => x.dref = e ]` in every output ([gsdlab/clafer#116](https://github.com/gsdlab/clafer/issues/116)), so a model with another value had instances and a counterexample. A subclafer cannot replace an inherited `:=` (pure strengthening, reading A in gsdlab/clafer-semantics#164): its own `:=` or `=` is added to the inherited one, so `= 2` under `:= 2` fixes the value in every state, and `:= 3` has no instance. A `:=` under an inherited `=` does not redefine it either: both hold, so an equal value repeats it and another value leaves the subclafer without instances (an optional one stays absent). The compiler warns that the `:=` does not redefine the `=`, without claiming that it is redundant ([gsdlab/clafer#124](https://github.com/gsdlab/clafer/issues/124)).
 
 ## Differences of Clafer 0.5.6 from these errata
 
@@ -321,11 +321,11 @@ Up to 0.5.7, `:=` compiled to an assertion `[ some x => x.dref = e ]` in every o
 
 ## Formalization
 
-[clafer-semantics](https://github.com/kbak/clafer-semantics) formalizes these errata as its behavioral profile `behavioral-0.5.7-candidate/v1`, compared with clafer at commit `af858ec` (2026-11-05). [From structure to behavior](https://github.com/kbak/clafer-semantics/blob/main/docs/structure-and-behavior.md) explains how the temporal semantics extends the static one, and [key proved properties](https://github.com/kbak/clafer-semantics/blob/main/docs/proved-properties.md) lists the main theorems.
+[clafer-semantics](https://github.com/gsdlab/clafer-semantics) formalizes these errata as its behavioral profile `behavioral-0.5.7-candidate/v1`, compared with clafer at commit `af858ec` (2026-11-05). [From structure to behavior](https://github.com/gsdlab/clafer-semantics/blob/main/docs/structure-and-behavior.md) explains how the temporal semantics extends the static one, and [key proved properties](https://github.com/gsdlab/clafer-semantics/blob/main/docs/proved-properties.md) lists the main theorems.
 At that commit, two expansions of patterns and `finaltarget` still differed from the profile; clafer `b2875f3` and `8a12ae7` correct them (T8, T9), which the formalization confirms from the source.
-The later 0.5.7 commits that change the Alloy output of temporal models, top-level constraints as `always (...)` (`c7a2fb7`) and references to a union of targets with a nested clafer (`2c80226`), were qualified against the profile in [kbak/clafer-compiler-lean#95](https://github.com/kbak/clafer-compiler-lean/issues/95). The pin moves to the 0.5.7 release in [kbak/clafer-semantics#148](https://github.com/kbak/clafer-semantics/issues/148).
+The later 0.5.7 commits that change the Alloy output of temporal models, top-level constraints as `always (...)` (`c7a2fb7`) and references to a union of targets with a nested clafer (`2c80226`), were qualified against the profile in [gsdlab/clafer-compiler-lean#95](https://github.com/gsdlab/clafer-compiler-lean/issues/95). The pin moves to the 0.5.7 release in [gsdlab/clafer-semantics#148](https://github.com/gsdlab/clafer-semantics/issues/148).
 
-[clafer-compiler-lean](https://github.com/kbak/clafer-compiler-lean) is a second compiler of temporal models to Alloy 6, proved against the formalization: a lasso found by Alloy decodes to a valid trace that keeps the same identities in all states, and every model, scenario or assertion counterexample within the scopes and the trace length has a lasso. See its [lessons](https://github.com/kbak/clafer-compiler-lean/blob/main/docs/lessons.md) for the exact conditions.
+[clafer-compiler-lean](https://github.com/gsdlab/clafer-compiler-lean) is a second compiler of temporal models to Alloy 6, proved against the formalization: a lasso found by Alloy decodes to a valid trace that keeps the same identities in all states, and every model, scenario or assertion counterexample within the scopes and the trace length has a lasso. See its [lessons](https://github.com/gsdlab/clafer-compiler-lean/blob/main/docs/lessons.md) for the exact conditions.
 Neither proof covers the Haskell compiler or claferIG; they agree with the formalization on the compared cases and on the checks in these errata.
 
 ## Open
@@ -340,5 +340,5 @@ Neither proof covers the Haskell compiler or claferIG; they agree with the forma
 - The temporal generator [AlloyLtl.hs](../src/Language/Clafer/Generator/AlloyLtl.hs) (its header comment lists T1 and T2), and the transitions in [Desugarer.hs](../src/Language/Clafer/Intermediate/Desugarer.hs) (`desugarTrans'`, T4).
 - The temporal test models `test/positive/tmp_*.cfr`, fixed against the paper in 0.5.6. The traffic lights are split into one file per model, with their scenarios in files that import them.
 - The checks of T2, T5 and T6 were run with Clafer 0.5.6 and Alloy 6.2.0 on 2026-11-03; those of T1, T2 (negations, replaced machines) and T3 with Clafer 0.5.7 on 2026-11-04.
-- clafer-semantics: [behavioral-profile.md](https://github.com/kbak/clafer-semantics/blob/main/docs/behavioral-profile.md), [structure-and-behavior.md](https://github.com/kbak/clafer-semantics/blob/main/docs/structure-and-behavior.md), [proved-properties.md](https://github.com/kbak/clafer-semantics/blob/main/docs/proved-properties.md), and the review of the pattern and modifier choices in [kbak/clafer-semantics#127](https://github.com/kbak/clafer-semantics/issues/127); clafer-compiler-lean: [lessons.md](https://github.com/kbak/clafer-compiler-lean/blob/main/docs/lessons.md).
+- clafer-semantics: [behavioral-profile.md](https://github.com/gsdlab/clafer-semantics/blob/main/docs/behavioral-profile.md), [structure-and-behavior.md](https://github.com/gsdlab/clafer-semantics/blob/main/docs/structure-and-behavior.md), [proved-properties.md](https://github.com/gsdlab/clafer-semantics/blob/main/docs/proved-properties.md), and the review of the pattern and modifier choices in [gsdlab/clafer-semantics#127](https://github.com/gsdlab/clafer-semantics/issues/127); clafer-compiler-lean: [lessons.md](https://github.com/gsdlab/clafer-compiler-lean/blob/main/docs/lessons.md).
 - The review of these errata against the implementation, [gsdlab/clafer#111](https://github.com/gsdlab/clafer/issues/111), and the regression qualification on [gsdlab/clafer#107](https://github.com/gsdlab/clafer/issues/107).

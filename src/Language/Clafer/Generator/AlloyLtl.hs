@@ -317,7 +317,7 @@ genConstraints genEnv c = map always' (filterNull $ refConsts ++ groupConst ++ c
     Nothing -> []
   -- an instance has a reference only while it exists, as it has children only while it exists:
   -- a state is an instance of the model, so an obligation on the value of an instance that does
-  -- not exist fails (kbak/clafer-semantics#168, reading A; gsdlab/clafer#122)
+  -- not exist fails (gsdlab/clafer-semantics#168, reading A; gsdlab/clafer#122)
   absentConsts =
     [ CString $ "always (this not in " ++ alive ++ " implies no this.@" ++ genRefName uid' ++ ")"
     | not (isRoot c), Just _ <- [_reference c] ]
