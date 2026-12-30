@@ -14,9 +14,8 @@ build: $(ALLOY_JAR)
 
 install:
 	mkdir -p $(to)
-	cp -f README.md $(to)/clafer-README.md
 	cp -f LICENSE $(to)/
-	cp -f CHANGES.md $(to)/clafer-CHANGES.md
+	python3 scripts/package_docs.py "$(to)"
 	cp -f $(ALLOY_JAR) $(to)
 	cp -f ecore2clafer.jar $(to)
 	cp `stack path --local-install-root`/bin/clafer$(EXE) $(to)
