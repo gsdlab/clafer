@@ -48,5 +48,7 @@ jobs:
         run: mvn -B -ntp -pl solver -am -DskipTests package
       - name: Install the validator
         run: cp .ci-chocosolver/solver/target/clafersg-0.6.1-jar-with-dependencies.jar clafersg.jar
+      - name: Verify packaged documentation links
+        run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
       - name: Build and run unit, model, and backend regression checks
         run: make test JOBS=2
