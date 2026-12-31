@@ -1,0 +1,14 @@
+// Inspired by Sigil-Logic/clafer #47; follows current value-set semantics.
+abstract N ->> integer
+a : N = 3
+b : N = 3
+c : N = 1
+assert [ sum N = 7 ]
+assert [ sum (N -- c) = 3 ]
+assert [ sum (N ** a) = 3 ]
+assert [ sum ((a ++ b) -- c) = 3 ]
+assert [ sum (N -- N) = 0 ]
+assert [ sum (a ++ b) = 6 ]
+assert [ all x : N | sum (N ** x) = x ]
+assert [ let values = N -- c in sum values = 3 ]
+assert [ sum (2 + 3) = 5 ]

@@ -1,4 +1,4 @@
-// The anchors in positions of both signs (kbak/clafer-semantics#200): a positive anchor is
+// The anchors in positions of both signs (gsdlab/clafer-semantics#200): a positive anchor is
 // birth => p, a negative one birth && p, so that !(initially p) is initially !p. The birth of a
 // nested context needs its presence: under X (X ...), a child absent in two consecutive states
 // is not born again.

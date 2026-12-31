@@ -1,7 +1,7 @@
 # The initializer `:=` as an initial value
 
 Status: implemented in 0.5.8, as agreed in
-[kbak/clafer-semantics#164](https://github.com/kbak/clafer-semantics/issues/164). For
+[gsdlab/clafer-semantics#164](https://github.com/gsdlab/clafer-semantics/issues/164). For
 redefinition, the decision is reading A, pure strengthening (see
 [Inheritance and redefinition](#inheritance-and-redefinition)).
 It changes the meaning of `:=` from a default, which no backend supports, to the initial value of
@@ -225,7 +225,7 @@ more; its output for `tmp_initialValue07` is equivalent to the one of 0.5.8.
 
 ## Support limits (0.6.0)
 
-kbak/clafer-semantics#170 has two support limits, which 0.6.0 checks (#126) right after name
+gsdlab/clafer-semantics#170 has two support limits, which 0.6.0 checks (#126) right after name
 resolution, before the optimizer removes the abstract clafers that nothing extends and before
 any output, so that every mode, also the rich explicit model, gets only supported forms
 (`Language.Clafer.Intermediate.InitializerChecks`):
@@ -259,7 +259,7 @@ models `initializer_value_not_scalar*.cfr` and `initializer_bound_of_abstract.cf
 
 ## Explicit clocks (0.6.0)
 
-kbak/clafer-semantics#194 (kbak/clafer-semantics#197) makes the clock of `:=` independent of the
+gsdlab/clafer-semantics#194 (gsdlab/clafer-semantics#197) makes the clock of `:=` independent of the
 multiplicity: `x -> T := each e` is per instance, each instance at its birth, and
 `x -> T := together e` per collection, all the instances under the declared parent at the
 parent's birth, or all the instances of a top-level abstract clafer at time zero. A written
@@ -310,7 +310,7 @@ positive models `initializerClocks.cfr` and `tmp_initializerClocks.cfr`.
   The proposal made `:=` the same as `=` here, which holds only for an `e` that does not change:
   with `finalref x -> integer := y`, a `y` that is 2 when `x` appears and 3 later leaves `x` at 2,
   whereas `= y` would contradict `finalref` (the review in
-  kbak/clafer-semantics#164). So there is no warning
+  gsdlab/clafer-semantics#164). So there is no warning
   either (`tmp_initialValue04.cfr`).
 - **Outputs:** `:=` is a hard constraint in every output; no initializer becomes an assertion.
   Choco supports the static models, as for `=`.

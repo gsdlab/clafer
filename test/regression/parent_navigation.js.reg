@@ -8,6 +8,6 @@ $Person = Clafer("Person").withCard(1, 1);
 $maritalStatus = $Person.addChild("maritalStatus").withCard(1, 1);
 $married = $maritalStatus.addChild("married").withCard(1, 1);
 $claferB.addConstraint(some(joinParent($this())));
-$claferC.addConstraint(some(joinParent($this())));
+$claferC.addConstraint(some(joinParent(join(joinParent($this()), $claferC))));
 $claferC.addConstraint(some(join(joinParent($this()), $claferC)));
 $married.addConstraint(some(joinParent(joinParent($this()))));

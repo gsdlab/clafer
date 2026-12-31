@@ -25,7 +25,7 @@
 
      * @x -> T = e@ is @[ some x => x.dref = e ]@ in the context of the parent; in a temporal
        model, it holds in every state.
-     * @x -> T := e@ is the initial value of the reference (kbak/clafer-semantics#164). In a
+     * @x -> T := e@ is the initial value of the reference (gsdlab/clafer-semantics#164). In a
        static model, which has a single state, it is the same as @=@. In a temporal model,
        every lifetime of @x@ starts with the value: @[ initially (this.dref = e') ]@ in the
        context of @x@, where @e'@ is @e@ with @this.parent@ for @this@, the parent instance.
@@ -36,7 +36,7 @@
      * A set initializer, @xs -> T * := e@, constrains the instances under the parent when the
        parent is born: @[ initially (some xs => xs.dref = e) ]@ in the context of the parent.
      * The written clocks choose between the two, whatever the multiplicity
-       (kbak/clafer-semantics#194): @:= each e@ is per instance and @:= together e@ a set
+       (gsdlab/clafer-semantics#194): @:= each e@ is per instance and @:= together e@ a set
        initializer. On a concrete clafer with more than one instance under a parent, @:= each e@
        constrains each instance on its own, also in a static model:
        @[ all c : xs | c.dref = e ]@ in the context of the parent, not @xs.dref = e@, which the

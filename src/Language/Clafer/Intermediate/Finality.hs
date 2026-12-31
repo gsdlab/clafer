@@ -20,7 +20,7 @@
  SOFTWARE.
 -}
 {- | The temporal modifiers, lowered to constraints of the core: @initial@ ('lowerInitial'), and
-     the finality modifiers (gsdlab/clafer#127, kbak/clafer-semantics#192). Each modifier keeps a set from one state to the next while the
+     the finality modifiers (gsdlab/clafer#127, gsdlab/clafer-semantics#192). Each modifier keeps a set from one state to the next while the
      parent of the clafer exists, without additions and without losses. The constraints are in the
      context of the clafer @x@, where the obligations of @X@ and @previous@ last while the parent
      exists, in its current lifetime, and a quantifier captures the instance, which @this@ is not
@@ -140,7 +140,7 @@ finality uidIClaferMap' taken x =
     [ forAll vt (dref thisX) $ fun iX [fun iIn [tv, dref siblings]]
     , forAll vt (dref thisX) $ since' (fun iIn [tv, dref siblings]) ]
 
--- | The module with the modifier @initial@ as constraints of the parents (kbak/clafer-semantics#195):
+-- | The module with the modifier @initial@ as constraints of the parents (gsdlab/clafer-semantics#195):
 --   an instance of the parent has an instance of @initial x@ in its first state, in each of its
 --   lifetimes, @[ initially (some this.x) ]@, and the model has one in the first state of the
 --   trace at the top level, @[ initially (some x) ]@. A top-level abstract clafer has no instances

@@ -39,7 +39,7 @@
        so @a --> b --> c@ is @a => X (b && X c)@, not @a => X (b => X c)@.
      * The anchors @initially@ and @finally@ are guards on the birth and the death of the context
        instance (@birth@ and @death@ of @expandAnchors@ in the semantics,
-       kbak/clafer-semantics#200): @initially p@ is @(!(previous (some this))) => p@ and
+       gsdlab/clafer-semantics#200): @initially p@ is @(!(previous (some this))) => p@ and
        @finally p@ is @((some this) && (X (no this))) => p@, where @previous@ and @X@ look within
        the lifetime of the parent. At the top level of the model, the context is the root, which
        lives in every state of the trace: it is born in the first one,
@@ -268,7 +268,7 @@ freshGuard = do
       return name
 
 -- | The anchors of a formula in a position of the given sign (positive: 'True'), as the source
---   semantics reads them (kbak/clafer-semantics#200, @Formula.denote@): a negation goes into the
+--   semantics reads them (gsdlab/clafer-semantics#200, @Formula.denote@): a negation goes into the
 --   anchor, so that @!(initially p)@ is @initially !p@, which holds wherever the context is not
 --   born. A positive anchor is @birth => p@, a negative one @birth && p@, whose negation is
 --   @birth => !p@. When @p@ contains a @let@, the anchor lowers to a quantifier over a conditional

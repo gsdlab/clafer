@@ -1,0 +1,13 @@
+// Adapted from Frank Zeyda's Sigil-Logic/clafer commits a13f1a4 and 08cf2c5.
+a -> (1 - 2)
+b -> ((-7) / 2)
+c -> ((-7) % 2)
+d -> (-1) ++ (2 * 3)
+e -> (-(-1))
+f -> ((1 - 2) * (-(2 + 1)))
+assert [ a = -1 ]
+assert [ b = -3 ]
+assert [ c = -1 ]
+assert [ d = -1 || d = 6 ]
+assert [ e = 1 ]
+assert [ f = 3 ]

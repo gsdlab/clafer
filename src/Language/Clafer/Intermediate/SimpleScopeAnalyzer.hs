@@ -240,8 +240,11 @@ analyzeConstraints constraints upperCards isClafer =
         foldr analyzeDecl analysis decls'
     analyzeConstraint _ analysis = analysis
 
-    analyzeDecl IDecl{_isDisj = isDisj', _decls = decls', _body = body'} analysis =
-        foldr (uncurry insert') analysis $ zip path' scores
+    analyzeDecl IDecl{_isDisj = isDisj', _decls = decls', _body = body'} analysis
+        -- Like countOf, this heuristic needs a declaration's cardinality at every step.
+        -- Relations such as parent have no such cardinality; retain the other scope bounds.
+        | all isClafer path' = foldr (uncurry insert') analysis $ zip path' scores
+        | otherwise = analysis
         where
         -- Take the first element in the path', and change its effective lower cardinality.
         -- Can overestimate the scope.

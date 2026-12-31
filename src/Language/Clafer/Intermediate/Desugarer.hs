@@ -25,6 +25,8 @@ into Intermediate representation (IR) from "Language.Clafer.Intermediate.Intclaf
 -}
 module Language.Clafer.Intermediate.Desugarer where
 
+import Control.Lens (transformOf)
+import Data.Data.Lens (uniplate)
 import Data.List (nub)
 import Data.Maybe (fromMaybe, mapMaybe)
 import Numeric (showEFloat, showFFloat)
@@ -100,6 +102,14 @@ sugarDeclaration  (IEInitializer _ _ _ pexp) = error $ "Desugarer.sugarDeclarati
 
 
 desugarClafer :: Bool -> Clafer -> [IElement]
+-- Normalize before recognizing a constant initializer, including nested set targets.
+desugarClafer dynamic' (Clafer s a tm g n su ref c i t es)
+  | normalized /= ref = desugarClafer dynamic' (Clafer s a tm g n su normalized c i t es)
+  where
+    normalized = case ref of
+      ReferenceSet p e -> ReferenceSet p $ foldReferenceTarget e
+      ReferenceBag p e -> ReferenceBag p $ foldReferenceTarget e
+      _ -> ref
 -- A reference to a constant, e.g., `-> 1`, is a reference to its type with
 -- the constant as the value: `-> integer = 1`.
 desugarClafer dynamic' (Clafer s abstract' tmods gcrd' id' super' reference' crd' (InitEmpty si) trans' elements')
@@ -107,13 +117,13 @@ desugarClafer dynamic' (Clafer s abstract' tmods gcrd' id' super' reference' crd
     desugarClafer dynamic' (Clafer s abstract' tmods gcrd' id' super' typeReference crd' (InitSome si (InitConstant si) constant') trans' elements')
 desugarClafer dynamic' claf@(Clafer s abstract' tmods gcrd' id' super' reference' crd' init' trans' elements') =
   case (super', reference') of
-    (SuperSome ss setExp, ReferenceEmpty _) -> if isPrimitive $ getPExpClaferIdent setExp
+    (SuperSome ss setExp, ReferenceEmpty _) -> if isPrimitiveSuper setExp
       then desugarClafer' dynamic' (Clafer s abstract' tmods gcrd' id' (SuperEmpty s) (ReferenceSet ss setExp) crd' init' trans' elements')
       else desugarClafer' dynamic' claf
-    (SuperSome _ setExp, ReferenceSet _ _) -> if isPrimitive $ getPExpClaferIdent setExp
+    (SuperSome _ setExp, ReferenceSet _ _) -> if isPrimitiveSuper setExp
       then error "Desugarer: cannot rewrite : with primitive type into -> because a reference is also present. Using : with primitive types is discouraged."
       else desugarClafer' dynamic' claf
-    (SuperSome _ setExp, ReferenceBag _ _) -> if isPrimitive $ getPExpClaferIdent setExp
+    (SuperSome _ setExp, ReferenceBag _ _) -> if isPrimitiveSuper setExp
       then error "Desugarer: cannot rewrite : with primitive type into -> because a reference is also present. Using : with primitive types is discouraged."
       else desugarClafer' dynamic' claf
     _ -> desugarClafer' dynamic' claf
@@ -179,10 +189,33 @@ sugarModifier modifiers' =
      _ -> []
 
 
-getPExpClaferIdent :: Exp -> String
-getPExpClaferIdent (ClaferId _ (Path _ [ (ModIdIdent _ pident') ] )) = transIdent pident'
-getPExpClaferIdent (EJoin _ _ e2) = getPExpClaferIdent e2
-getPExpClaferIdent _ = error "Desugarer:getPExpClaferIdent not given a ClaferId PExp"
+-- Only names and paths can denote primitive supers; other expressions are
+-- diagnosed by the inheritance resolver, with their original source position.
+isPrimitiveSuper :: Exp -> Bool
+isPrimitiveSuper (ClaferId _ (Path _ [ModIdIdent _ ident])) = isPrimitive $ transIdent ident
+isPrimitiveSuper (EJoin _ _ right) = isPrimitiveSuper right
+isPrimitiveSuper _ = False
+
+-- Adapted from Frank Zeyda's Sigil-Logic/clafer fixes a13f1a4 and 08cf2c5.
+-- Fold declarations only. Integer division/remainder truncate toward zero;
+-- decimal and double arithmetic retain their normal runtime semantics.
+foldReferenceTarget :: Exp -> Exp
+foldReferenceTarget = transformOf uniplate foldNode
+  where
+    foldNode (EMinExp s (EInt _ n)) = integer s $ negate (mkInteger n)
+    foldNode (EMinExp s (EDouble _ (PosDouble (p, n)))) = EDouble s $ PosDouble (p, sign n)
+    foldNode (EMinExp s (EReal _ (PosReal (p, n)))) = EReal s $ PosReal (p, sign n)
+    foldNode e = case e of
+      EAdd s (EInt _ a) (EInt _ b) -> binary s (+) a b
+      ESub s (EInt _ a) (EInt _ b) -> binary s (-) a b
+      EMul s (EInt _ a) (EInt _ b) -> binary s (*) a b
+      EDiv s (EInt _ a) (EInt _ b) | (mkInteger b :: Integer) /= 0 -> binary s quot a b
+      ERem s (EInt _ a) (EInt _ b) | (mkInteger b :: Integer) /= 0 -> binary s rem a b
+      _ -> e
+    integer s n = EInt s $ PosInteger ((0, 0), show (n :: Integer))
+    binary s op a b = integer s $ op (mkInteger a) (mkInteger b)
+    sign ('-' : n) = n
+    sign n = '-' : n
 
 sugarClafer :: IClafer -> Clafer
 sugarClafer (IClafer s modifiers' gcard' _ uid' _ super' reference' crd' _ elements' _) =
@@ -223,9 +256,9 @@ desugarRefModifiers mods = nub $ mapMaybe refModifier mods
 --   @x -> T := e@ is the equation @x = e@, which the name resolver and the type checker treat as a
 --   constraint of the parent, where @e@ is written. The clock of @:=@ is the written one, @:= each e@
 --   (each instance at its birth) or @:= together e@ (all the instances under a parent at its birth;
---   kbak/clafer-semantics#194); without one, whether it is a set initializer depends on
+--   gsdlab/clafer-semantics#194); without one, whether it is a set initializer depends on
 --   the multiplicity written for @x@, which is known only here: an abstract clafer has none, and
---   its default (@0..*@) is not a written @*@ (kbak/clafer-semantics#170). The backends give it
+--   its default (@0..*@) is not a written @*@ (gsdlab/clafer-semantics#170). The backends give it
 --   its meaning ("Language.Clafer.Intermediate.Initializers").
 desugarInit :: Maybe Interval -> PosIdent -> Init -> [IElement]
 desugarInit _ _ (InitEmpty _) = []
@@ -535,7 +568,7 @@ desugarExp' x = let x' =  translateTmpPatterns x in case x' of
 desugarOp :: (a -> PExp) -> String -> [a] -> IExp
 desugarOp f op' exps' =
     if (op' == iIfThenElse)
-      then IFunExp op' $ (desugarPath $ head mappedList) : (map reducePExp $ tail mappedList)
+      then IFunExp op' $ (desugarPath $ head mappedList) : tail mappedList
       else IFunExp op' $ map (trans.f) exps'
     where
       mappedList = map f exps'
@@ -652,7 +685,9 @@ sugarExp' x = case x of
 
 
 desugarPath :: PExp -> PExp
-desugarPath (PExp iType' pid' pos' x) = reducePExp $ PExp iType' pid' pos' result
+-- Keep child.parent navigation: it filters out parents whose child set is empty.
+-- Names and effective cardinalities are not resolved at this stage (#148).
+desugarPath (PExp iType' pid' pos' x) = PExp iType' pid' pos' result
   where
   result = case x of
     -- A let in a Boolean position coerces its body, not the let itself.
@@ -670,27 +705,6 @@ isSetExp :: IExp -> Bool
 isSetExp (IClaferId _ _ _ _)  = True
 isSetExp (IFunExp op' _) = op' `elem` setBinOps
 isSetExp _ = False
-
-
--- reduce parent
-reducePExp :: PExp -> PExp
-reducePExp (PExp t pid' pos' x) = PExp t pid' pos' $ reduceIExp x
-
-reduceIExp :: IExp -> IExp
-reduceIExp (IDeclPExp quant' decls' pexp) = IDeclPExp quant' decls' $ reducePExp pexp
-reduceIExp (ILet v val body') = ILet v (reducePExp val) (reducePExp body')
-reduceIExp (IFunExp op' exps') = redNav $ IFunExp op' $ map redExps exps'
-    where
-    (redNav, redExps) = if op' == iJoin then (reduceNav, id) else (id, reducePExp)
-reduceIExp x = x
-
-reduceNav :: IExp -> IExp
-reduceNav x@(IFunExp op' exps'@((PExp _ _ _ iexp@(IFunExp _ (pexp0:pexp:_))):pPexp:_)) =
-  if op' == iJoin && isParent pPexp && isClaferName pexp
-  then reduceNav $ _exp pexp0
-  else x{_exps = (head exps'){_exp = reduceIExp iexp} :
-                tail exps'}
-reduceNav x = x
 
 
 desugarDecl :: Bool -> Decl -> IDecl

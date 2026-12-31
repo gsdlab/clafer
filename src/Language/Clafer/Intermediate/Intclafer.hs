@@ -171,7 +171,7 @@ data IElement
     , _eOrigin :: Maybe Origin -- ^ the rich construct that a lowering made the constraint from, with @--record-provenance@
     }
   -- | The initializer of the reference of the clafer in whose elements it is: @x -> T = e@, a
-  --   constant, or @x -> T := e@, the initial value (kbak/clafer-semantics#164). The IR keeps it
+  --   constant, or @x -> T := e@, the initial value (gsdlab/clafer-semantics#164). The IR keeps it
   --   as written, and each backend gives it its meaning (see
   --   "Language.Clafer.Intermediate.Initializers"). The expression is the equation @x = e@ in
   --   the context of the parent of @x@, where @e@ is written: the name resolver and the type
@@ -183,10 +183,10 @@ data IElement
                             --   instance when that instance is born (or, for a top-level abstract
                             --   clafer, all its instances at time zero), not each instance at its
                             --   birth; @:= together@, or the multiplicity written for the clafer
-                            --   allows more than one instance (kbak/clafer-semantics#170)
+                            --   allows more than one instance (gsdlab/clafer-semantics#170)
     , _isExplicitClock :: Bool -- ^ the clock of @:=@ is written: @:= each@ (not a set initializer)
                             --   or @:= together@ (a set initializer), whatever the multiplicity
-                            --   (kbak/clafer-semantics#194)
+                            --   (gsdlab/clafer-semantics#194)
     , _cpexp :: PExp        -- ^ the equation @x = e@, in the context of the parent
     }
   -- | Goal (optimization objective)

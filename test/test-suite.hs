@@ -47,6 +47,7 @@ import System.Directory (createDirectoryIfMissing, createDirectoryLink, createFi
 import Suite.SimpleScopeAnalyser
 import Suite.Redefinition
 import Suite.TypeSystem
+import Suite.Graphviz (graphvizTests)
 import Suite.UnicodeIO (unicodeIOTests)
 import Functions
 import Test.Tasty
@@ -58,7 +59,8 @@ tg_Main_Test_Suite = $(testGroupGenerator)
 
 main :: IO ()
 main = defaultMain $ testGroup "Tests"
-    [ unicodeIOTests
+    [ graphvizTests
+    , unicodeIOTests
     , tg_Test_Suite_TypeSystem
     , tg_Test_Suite_Redefinition
     , tg_Main_Test_Suite
@@ -612,6 +614,42 @@ case_ExplicitDrefNavigation = do
         Right _ -> return ()
         Left errs' -> assertFailure $ show errs'
 
+-- #148: a downward navigation followed by parent filters out owners with no child.
+-- Desugaring has neither resolved names nor effective cardinalities to prove totality.
+case_ParentNavigationPreservesChildren :: Assertion
+case_ParentNavigationPreservesChildren = do
+    forM_ [False, True] $ \core' ->
+      forM_ [ (unlines ["x", "  k ?", "[ no x.k ]", "[ x.k.parent = x ]"], "x.k.parent")
+            , (unlines ["abstract A", "  k ?", "x : A", "y : A", "[ (x ++ y).k.parent = x ]"], ".k.parent")
+            , (unlines ["xor x", "  k", "  other", "[ no x.k.parent ]"], "x.k.parent")
+            , (unlines ["x", "  k ?", "    leaf", "[ no x.k.leaf.parent.parent ]"], "x.k.leaf.parent.parent")
+            , (unlines ["x", "  k ?", "[ all p : x | no p.k.parent ]"], "p.k.parent")
+            ] $ \(source, path) ->
+        case compileOneFragment defaultClaferArgs{mode = [Clafer, Alloy, Choco], core = core'} source of
+          Left errs' -> assertFailure $ show errs'
+          Right results -> do
+            let explicit = outputCode $ fromJust $ Map.lookup Clafer results
+                choco = outputCode $ fromJust $ Map.lookup Choco results
+                alloy = outputCode $ fromJust $ Map.lookup Alloy results
+            (path `isInfixOf` explicit) @? explicit
+            ("joinParent(" `isInfixOf` choco) @? choco
+            ("~@r_" `isInfixOf` alloy) @? alloy
+
+-- Michal's #149 review: relations in quantified domains are not declaration cardinalities.
+case_ParentNavigationQuantifierScopes :: Assertion
+case_ParentNavigationQuantifierScopes =
+    forM_ [False, True] $ \core' ->
+      forM_ ["some", "one", "all", "no", "lone"] $ \quantifier ->
+        forM_ [("x\n  k ?\n", "x.k.parent"),
+               ("abstract A\n  k ?\nx : A\ny : A\n", "(x ++ y).k.parent"),
+               ("abstract A\n  k ?\nx : A\ny : A\n", "(if some x.k then x else y).k.parent"),
+               ("x\n  k ?\n    leaf\n", "x.k.leaf.parent.parent")] $ \(model, domain) ->
+          case compileOneFragment defaultClaferArgs{mode = [Clafer, Alloy, Choco], core = core'}
+                 (model ++ "[ " ++ quantifier ++ " z : " ++ domain ++ " | z = x ]\n") of
+            Left errs' -> assertFailure $ show errs'
+            Right results -> forM_ (Map.elems results) $ \r ->
+              assertBool domain (length (outputCode r) > 0)
+
 -- The parent of an instance of a top-level clafer is the synthetic root, a navigation from which
 -- is a navigation from the top level (#112).
 case_ParentOfTopLevel :: Assertion
@@ -674,8 +712,8 @@ case_FinalInheritedReference =
                 , "tesla : Car", "    " ++ modifier ++ " motor : engine" ]) of
             Right r -> let explicit = outputCode $ fromJust $ Map.lookup Clafer r
                            -- final and finalref fix the reference of each motor, finaltarget the
-                           -- targets of the motors of a tesla (kbak/clafer-semantics#127), as
-                           -- constraints of the core (kbak/clafer-semantics#192)
+                           -- targets of the motors of a tesla (gsdlab/clafer-semantics#127), as
+                           -- constraints of the core (gsdlab/clafer-semantics#192)
                            eachFixed = "[all motor_1 : this | all motor_2 : motor_1.dref | X ((some motor_1.dref) => (motor_2 in motor_1.dref))]" `isInfixOf` explicit
                            targetsFixed = "[all motor_2 : this.dref | X (motor_2 in this.parent.motor.dref)]" `isInfixOf` explicit
                        in (eachFixed, targetsFixed, "final" `isInfixOf` explicit) == (modifier `elem` ["final", "finalref"], modifier == "finaltarget", False)
@@ -689,7 +727,7 @@ case_SelfInheritanceReported =
         Left errs' -> ("inherits from itself" `isInfixOf` show errs') @? "Unexpected errors\n" ++ show errs'
         Right _ -> assertFailure "abstract A : A compiled"
 
--- The initializer := is the initial value of a reference (kbak/clafer-semantics#164): the same as
+-- The initializer := is the initial value of a reference (gsdlab/clafer-semantics#164): the same as
 -- = in a static model, and the value in the first state of each lifetime of the clafer in a
 -- temporal model. It is no longer an assertion (#116).
 case_InitialValue :: Assertion
@@ -909,7 +947,7 @@ case_CoreInitializers = do
         hasNot core' unexpected = do
             x <- explicit core'
             not (unexpected `isInfixOf` x) @? (unexpected ++ " in\n" ++ x)
-    -- rich: as written, with the clocks of := (kbak/clafer-semantics#194)
+    -- rich: as written, with the clocks of := (gsdlab/clafer-semantics#194)
     has False "0..* x -> int 0..1 := each 1 {}"
     has False "0..* y -> int 1..1 = 2 {}"
     has False "0..* xs -> int 0..* := together 1 ++ 2 {}"
@@ -932,7 +970,7 @@ case_CoreInitializers = do
     hasNot True ":="
     hasNot True "= 2 {}"
 
--- The written clocks of := (kbak/clafer-semantics#194): := each initializes each instance at its
+-- The written clocks of := (gsdlab/clafer-semantics#194): := each initializes each instance at its
 -- birth and := together the instances under a parent at its birth (all the instances of a
 -- top-level abstract clafer at time zero), whatever the multiplicity. On a concrete clafer with
 -- more than one instance, := each is one equation for each instance, also in a static model,
@@ -973,7 +1011,7 @@ case_InitializerClocks = do
       y <- explicit core' (lines x)
       x == y @? ("Not a fixpoint (core: " ++ show core' ++ "):\n" ++ x ++ "\n" ++ y)
 
--- The support limits of the initializers (#126, kbak/clafer-semantics#170): a per-instance :=
+-- The support limits of the initializers (#126, gsdlab/clafer-semantics#170): a per-instance :=
 -- of an abstract clafer needs a value with at most one element, and on an abstract clafer
 -- with :=, a multiplicity other than * has no meaning. Every mode rejects them, also the rich
 -- explicit model, which would otherwise print them as supported forms, in static and temporal
@@ -1028,7 +1066,7 @@ case_InitializerDiagnostics = do
     -- the multiplicity of an abstract clafer with :=, as written
     forM_ ["?", "1", "2", "1..*", "+", "0..3"] $ \m -> do
       rejected ("the top-level abstract clafer Val with the multiplicity " ++ m ++ " " ++ bound) ("abstract Val -> integer " ++ m ++ " := 1\nv : Val\n")
-      -- with an explicit clock, every multiplicity (kbak/clafer-semantics#194), with the scalar
+      -- with an explicit clock, every multiplicity (gsdlab/clafer-semantics#194), with the scalar
       -- admission of a per-instance := of an abstract clafer
       admitted $ "abstract Val -> integer " ++ m ++ " := each 1\nv : Val\n"
       admitted $ "abstract Val -> integer " ++ m ++ " := together 1, 2\nv : Val\n"
@@ -1047,14 +1085,14 @@ case_InitializerDiagnostics = do
     (several `isInfixOf` warnings "P\n  x -> integer ? := 1, 2\n") @? "No warning for := 1, 2"
     ("initializer '='" `isInfixOf` warnings "P\n  x -> integer ? = 1, 2\n") @? "No warning for = 1, 2"
     (several `isInfixOf` warnings "P\n  x -> integer ? := together 1, 2\n") @? "No warning for := together 1, 2"
-    -- each instance with several values (kbak/clafer-semantics#194)
+    -- each instance with several values (gsdlab/clafer-semantics#194)
     (severalEach `isInfixOf` warnings "P\n  xs -> integer * := each 1, 2\n") @? "No warning for := each 1, 2"
     mapM_ (\m -> not (several `isInfixOf` warnings m || severalEach `isInfixOf` warnings m) @? "Warning for\n" ++ m)
       [ "P\n  x -> integer ? := 1, 1\n", "P\n  xs -> integer * := 1, 2\n", "P\n  x -> integer ? := 1\n"
       , "abstract Val -> integer = 1, 2\nv : Val\n", "P\n  xs -> integer * := together 1, 2\n"
       , "P\n  xs -> integer * := each 1, 1\n" ]
 
--- The finality modifiers are constraints of the core (kbak/clafer-semantics#192): the explicit
+-- The finality modifiers are constraints of the core (gsdlab/clafer-semantics#192): the explicit
 -- core model has no modifier left, compiles to itself, and the rich model keeps the modifiers.
 case_FinalityLowered :: Assertion
 case_FinalityLowered = do
@@ -1076,7 +1114,7 @@ case_FinalityLowered = do
     y <- explicit True (lines x)
     x == y @? ("Not a fixpoint:\n" ++ x ++ "\n" ++ y)
 
--- The modifier initial is a constraint of the parent in the core (kbak/clafer-semantics#195):
+-- The modifier initial is a constraint of the parent in the core (gsdlab/clafer-semantics#195):
 -- the parent has an instance in its first state, the model at the start of the trace at the top
 -- level; a subclafer of a top-level abstract clafer inherits it. The rich model keeps it.
 case_InitialLowered :: Assertion
@@ -1133,7 +1171,7 @@ case_RecordProvenance = do
     ("\"_eOrigin\"" `isInfixOf` jsonWith && "\"_cOrigin\"" `isInfixOf` jsonWith) @? "no origin in the JSON with the flag"
 
 -- The multiplicity of an abstract clafer bounds the number of all its instances (#129,
--- kbak/clafer-semantics#193): globally at the top level, per parent instance when nested, in
+-- gsdlab/clafer-semantics#193): globally at the top level, per parent instance when nested, in
 -- every state. The rich model keeps it as written, the core has it as a constraint, which
 -- static and temporal Alloy and Choco get, and a subclafer's multiplicity is not checked
 -- against it. Only the authored multiplicity is a bound.
@@ -1461,6 +1499,54 @@ case_LetCapture = do
     fixpoint [ "abstract Val -> integer := let v = 1 in v + 1", "x : Val" ]
     rejected "at most one element" [ "abstract Val -> integer := let v = (1 ++ 2) in v", "x : Val" ]
 
+-- Set-aggregate regressions inspired by Sigil-Logic/clafer #47, adapted to
+-- current value-set semantics (difference/intersection remove duplicate values).
+case_SetAggregateValues :: Assertion
+case_SetAggregateValues = do
+  let source = unlines
+        [ "abstract N ->> integer", "a : N = 3", "b : N = 3", "c : N = 1"
+        , "[ sum (N -- c) = 3 ]", "[ sum (N ** a) = 3 ]"
+        , "[ sum ((a ++ b) -- c) = 3 ]", "[ sum (N -- N) = 0 ]"
+        , "[ sum (a ++ b) = 6 ]", "[ product (a ++ b) = 9 ]"
+        , "[ product ((N -- a).ref) = 3 ]"
+        , "[ all x : N | sum (N ** x) = x ]"
+        , "[ let values = N -- c in sum values = 3 ]"
+        , "[ sum (2 + 3) = 5 ]"
+        ]
+  case compileOneFragment defaultClaferArgs{mode = [Choco]} source of
+    Left errors -> assertFailure $ show errors
+    Right results -> case Map.lookup Choco results of
+      Just result@CompilerResult{} -> do
+        let js = outputCode result
+        assertBool js ("add(diff(" `isInfixOf` js)
+        assertBool js ("add(inter(" `isInfixOf` js)
+        assertBool js (not $ "sum(diff(joinRef" `isInfixOf` js)
+      _ -> assertFailure "No Choco output"
+
+case_UnsupportedValueSetProducts :: Assertion
+case_UnsupportedValueSetProducts = do
+  let declarations = unlines ["abstract N ->> integer", "a : N = 3", "b : N = 3", "c : N = 1"]
+      products = [ "product (N -- c)", "product (N ** a)"
+                 , "let values = N -- c in product values"
+                 , "let values = N ** a in product values"
+                 , "product ((N -- c) ++ a)"
+                 , "product (if some a then N -- c else a)"
+                 ]
+  forM_ products $ \term ->
+    forM_ ["[ " ++ term ++ " = 3 ]", "assert [ " ++ term ++ " = 3 ]",
+           "<< maximize (" ++ term ++ ") >>"] $ \context ->
+      case compileOneFragment defaultClaferArgs{mode = [Choco, Clafer, Html, Graph]}
+             (declarations ++ context ++ "\n") of
+        Left errors -> assertFailure $ show errors
+        Right results -> do
+          case Map.lookup Choco results of
+            Just NoCompilerResult{reason = message} ->
+              assertBool message ("Cannot take the product of this value set" `isInfixOf` message)
+            _ -> assertFailure "Unsupported product generated Choco code"
+          forM_ [Clafer, Html, Graph] $ \m -> case Map.lookup m results of
+            Just CompilerResult{} -> return ()
+            _ -> assertFailure $ "Missing output for " ++ show m
+
 -- Deduplicating implicit presence avoids 2^n blowup on long Boolean shorthand chains, and
 -- sum/product accept double (and double ++ integer) without splitting unions.
 case_BooleanShorthandAndDoubleAggregates :: Assertion
@@ -1659,3 +1745,70 @@ case_FlattenInheritanceKeepUnused = do
                 superOf "r1__2" iMod >>= (@?= [])
                 superOf "r2__2" iMod >>= (@?= [])
             Nothing -> assertFailure "Missing IR"
+
+-- Regressions adapted from Sigil-Logic/clafer a13f1a4, 08cf2c5 and 25dd600.
+case_DeclarationTargetConstants :: Assertion
+case_DeclarationTargetConstants = do
+  let source = unlines
+        [ "a -> (1 - 2)", "b -> ((-7) / 2)", "c -> ((-7) % 2)"
+        , "d -> (-1) ++ (2 * 3)", "e -> (-(-1))"
+        , "g -> ((1 - 2) * (-(2 + 1)))"
+        ]
+  forM_ [Alloy, AlloyLtl, Choco, Clafer, Html, Graph] $ \m ->
+    case compileOneFragment defaultClaferArgs{mode = [m], keep_unused = True} source of
+      Left errors -> assertFailure $ show (m, errors)
+      Right results -> forM_ (Map.elems results) $ \r ->
+        assertBool (show m) (not $ null $ outputCode r)
+  let Just (ir, _, _) = cIr $ claferEnv $ getCompilerResult source
+      values = [ n | PExp{_exp = IInt n} <- universeOn biplate ir ]
+  forM_ [-3, -1, 1, 3, 6] $ \n -> assertBool (show values) (n `elem` values)
+
+case_DeclarationTargetDiagnostics :: Assertion
+case_DeclarationTargetDiagnostics = do
+  let badTargets = ["1 / 0", "1 % 0", "y + 1", "1.5 + 1.5", "-(1 ++ 2)"]
+  forM_ [False, True] $ \skip -> forM_ badTargets $ \target ->
+    case compileOneFragment defaultClaferArgs{skip_resolver = skip}
+           ("y -> integer\nx -> (" ++ target ++ ")\n") of
+      Left [SemanticErr ErrPos{modelPos = Pos line column} message] -> do
+        line @?= 2
+        assertBool "position in target" (column >= 7)
+        assertBool message ("Arithmetic in a reference target" `isInfixOf` message)
+      r -> assertFailure $ either show (const "invalid target compiled") r
+  forM_ ["A ++ B", "1 + 2", "sum A"] $ \target ->
+    case compileOneFragment defaultClaferArgs ("abstract A\nabstract B\nx : (" ++ target ++ ")\n") of
+      Left [SemanticErr ErrPos{modelPos = Pos line column} message] -> do
+        line @?= 3
+        assertBool "position in super" (column >= 6)
+        assertBool message ("A super must be the name" `isInfixOf` message)
+      r -> assertFailure $ either show (const "invalid super compiled") r
+
+case_UnsupportedReferenceTargets :: Assertion
+case_UnsupportedReferenceTargets = do
+  forM_ [False, True] $ \skip ->
+    forM_ ["sum 1", "min 1", "if 1 = 1 then 1 else 2", "#y",
+           "1 ++ (sum 1)", "(min 1) ** 1"] $ \target ->
+      -- A forward reference must not let name lookup reach the malformed target first.
+      forM_ ["", "earlier -> x\n"] $ \prefix ->
+        case compileOneFragment defaultClaferArgs{skip_resolver = skip}
+               (prefix ++ "y 3\nx -> (" ++ target ++ ")\n") of
+          Left [SemanticErr ErrPos{modelPos = Pos line column} message] -> do
+            line @?= if null prefix then 2 else 3
+            assertBool "position in target" (column >= 7)
+            message @?= "A reference's target must be a name, a path or a set expression"
+          r -> assertFailure $ either show (const "unsupported target compiled") r
+
+-- A relation cannot be used as the backend's reference type. The diagnostic must also
+-- precede forward-reference lookup and explicit/Choco generation, which used to emit parent.
+case_ParentReferenceTargetDiagnostic :: Assertion
+case_ParentReferenceTargetDiagnostic =
+  forM_ [False, True] $ \skip ->
+    forM_ [Alloy, AlloyLtl, Choco, Clafer] $ \m ->
+      forM_ ["x.k.parent", "x.k.parent ++ x", "x.k.leaf.parent.parent"] $ \target ->
+        forM_ ["", "earlier -> r\n"] $ \prefix ->
+          case compileOneFragment defaultClaferArgs{mode = [m], skip_resolver = skip}
+                 (prefix ++ "x\n  k ?\n    leaf\nr -> " ++ target ++ "\n") of
+            Left [SemanticErr ErrPos{modelPos = Pos line column} message] -> do
+              line @?= if null prefix then 4 else 5
+              assertBool "position in reference target" (column >= 6)
+              message @?= "A reference target cannot end in 'parent'; name its target type and constrain the reference with 'in'"
+            r -> assertFailure $ either show (const "unsupported parent target compiled") r

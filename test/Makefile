@@ -71,6 +71,8 @@ generateAlloyJSHTMLDot:
 	@bash check-rich-to-core.sh $(SUITE_DIR) $(JOBS) $(CLAFER)
 	@# the values bound by let in temporal models, solved with Alloy
 	@bash check-let-capture.sh $(JOBS) ../clafer -s
+	@# Relational absence, scalar conversion and explicit aggregate identities (#65, #148).
+	@python3 check-missing-values.py $(JOBS) ../clafer -s
 
 diffRegressions:
 	@echo "======================================================="

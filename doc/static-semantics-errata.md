@@ -58,7 +58,7 @@ The only way out would be a `?` on every child.
 
 **History:** the paper's rule was the compiler's rule until 2013. Commit `65a23bb` (clafer 0.3.3) replaced it with an interval rule: a child is mandatory under `0..*` and optional under any other group.
 The maintainers confirmed the numeric part of that rule as a deliberate change on 2026-10-25 ([clafer 0.5.4](https://github.com/gsdlab/clafer/pull/101)).
-clafer-semantics adopted the same policy as language evolution, not as a paper correction ([kbak/clafer-semantics#118](https://github.com/kbak/clafer-semantics/issues/118), [#119](https://github.com/kbak/clafer-semantics/pull/119)).
+clafer-semantics adopted the same policy as language evolution, not as a paper correction ([gsdlab/clafer-semantics#118](https://github.com/gsdlab/clafer-semantics/issues/118), [#119](https://github.com/gsdlab/clafer-semantics/pull/119)).
 
 ## S2. `opt` makes its children optional (clarification)
 
@@ -94,7 +94,7 @@ Under Definition 3 of the temporal paper, `A`'s `xor` over `x` and `y` would als
 A subclafer can refine the inherited group, e.g. `abstract xor RelayPort : Port` under `abstract or Port` (test `groupCardInheritance.cfr`).
 
 Relative to Definition 3, item 6 of the temporal paper, this is a change of meaning, not a typo (T11 in the [temporal errata](temporal-semantics-errata.md)).
-clafer-semantics formalizes the same rule (its decision D6, [group compilation](https://github.com/kbak/clafer-semantics/blob/main/docs/group-compilation.md)).
+clafer-semantics formalizes the same rule (its decision D6, [group compilation](https://github.com/gsdlab/clafer-semantics/blob/main/docs/group-compilation.md)).
 Models written before 2015 may depend on the old behaviour, e.g. ClaferMooVisualizer's `ClaferMooVizPaperExample*`.
 
 ## S4. A group counts child instances (clarification)
@@ -194,7 +194,7 @@ By the paper's order, `speed` is the speed of the linked port, `this.dref.speed`
 
 Both readings have uses, and models rely on the tools' order: in `test/positive/personRelatives.cfr` and `paths.cfr`, `childs -> Person *` has `[ this.age < age ]`, meaning that a child is younger than its parent, where `age` is the parent's (Ancestors). By the paper's order, `age` would be the child's, and the constraint would read `child.age < child.age`. With the paper's order (checked 2026-11-03 by swapping the two rules), only these two models of the test suite change.
 
-The paper's order is corrected to the tools' order ([kbak/clafer-semantics#121](https://github.com/kbak/clafer-semantics/issues/121)): the target's children come after the ancestors, and a model writes `this.speed`, which resolves through the reference, to get the target's. The formal semantics works on resolved names, so the decision does not change it; the Lean compiler adopted the same order ([kbak/clafer-compiler-lean#68](https://github.com/kbak/clafer-compiler-lean/pull/68)), checked against the Haskell compiler on `personRelatives.cfr`'s case, target fallback and a chain of two references. Writing `this.` or `parent.` makes the choice explicit.
+The paper's order is corrected to the tools' order ([gsdlab/clafer-semantics#121](https://github.com/gsdlab/clafer-semantics/issues/121)): the target's children come after the ancestors, and a model writes `this.speed`, which resolves through the reference, to get the target's. The formal semantics works on resolved names, so the decision does not change it; the Lean compiler adopted the same order ([gsdlab/clafer-compiler-lean#68](https://github.com/gsdlab/clafer-compiler-lean/pull/68)), checked against the Haskell compiler on `personRelatives.cfr`'s case, target fallback and a chain of two references. Writing `this.` or `parent.` makes the choice explicit.
 
 The tools also choose:
 
@@ -222,6 +222,7 @@ This is [gsdlab/clafer#82](https://github.com/gsdlab/clafer/issues/82), which wa
 - **Decimals:** they have a fixed number of fractional digits, the model's scale: the most fractional digits of its literals as written, or `--decimal-digits`. `decimal * decimal` and divisions with a decimal round half away from zero, and a division of integers stays an integer division. The Choco backend and, since 0.6.1, the Z3 backend (`clafersg --backend z3`) support decimals.
 - **`double` and `real`:** only the Z3 backend (0.6.1) supports them: `real` exactly, `double` as IEEE 754 binary64.
 - **Arithmetic:** also `*`, `/`, `%`, `sum`, `product`, `min`, `max` and `#`. The operands of `+` and `-` need not have the same type, unlike the paper's rule `Exp1 :: τ, Exp2 :: τ`: an integer and a decimal give a decimal.
+- **Absent integer operands ([#65](https://github.com/gsdlab/clafer/issues/65)):** the accepted [D3 conversion](https://github.com/gsdlab/clafer-semantics/blob/b87c1425494c22c3456b8ec80129531141d2b738/docs/behavioral-structure.md#integer-set-conversion) sums the distinct values of an integer collection, so a defined empty collection contributes zero in every arithmetic operand, including multiplication. This is distinct from the historical core's strict singleton extraction and from an undefined expression. Explicit reference aggregates count occurrences, with empty sum zero and empty product one. To omit absent factors, write `product (a ++ b)` instead of `a * b`; see the [examples](CheatSheet.md#numeric-expressions). No change to the accepted semantics is needed.
 - **Bounded integers:** Alloy and Choco bound integers. Alloy uses a bit width, and its integers wrap around. Choco uses the range `--minint`..`--maxint` (0.5.3, also in `//# OPTIONS`). The Z3 backend (0.6.1) has unbounded integers, unless `--minint` or `--maxint` bounds them.
 
 ## S12. Assertions (extension)
@@ -234,13 +235,13 @@ Nested assertions used to be ignored.
 
 ## Differences of the tools from the paper
 
-None is open: the last one, the order of Targets and Ancestors in name resolution (S9), was decided for the tools' order on 2026-11-04 ([kbak/clafer-semantics#121](https://github.com/kbak/clafer-semantics/issues/121)).
+None is open: the last one, the order of Targets and Ancestors in name resolution (S9), was decided for the tools' order on 2026-11-04 ([gsdlab/clafer-semantics#121](https://github.com/gsdlab/clafer-semantics/issues/121)).
 
 Compiler bugs that do not concern the paper's semantics are tracked as issues instead, e.g., `this.dref.speed` was a compile error ("Cannot deref from type") from at least 0.5.2 to 0.5.6 ([gsdlab/clafer#108](https://github.com/gsdlab/clafer/issues/108), fixed in 0.5.7, S9), and `parent` of a top-level clafer gave outputs that do not run ([gsdlab/clafer#112](https://github.com/gsdlab/clafer/issues/112), fixed in 0.5.7, S7). Also [gsdlab/clafer#109](https://github.com/gsdlab/clafer/issues/109) (`final` on a clafer that inherits its reference, fixed in 0.5.7, T8 of the temporal errata) and [gsdlab/claferIG#46](https://github.com/gsdlab/claferIG/issues/46) (unsat cores without the constraints of clafers in abstract clafers).
 
 ## K1–K5. Corrections already in clafer-semantics
 
-Kacper Bąk's Lean formalization keeps a reading companion to the paper with corrections and clarifications: [clafer-semantics/docs/sosym-errata.md](https://github.com/kbak/clafer-semantics/blob/main/docs/sosym-errata.md).
+Kacper Bąk's Lean formalization keeps a reading companion to the paper with corrections and clarifications: [clafer-semantics/docs/sosym-errata.md](https://github.com/gsdlab/clafer-semantics/blob/main/docs/sosym-errata.md).
 It cites the pages of the 37-page e-offprint, so its page numbers differ from the journal's.
 These are its corrections, in short:
 
@@ -257,8 +258,8 @@ The same document has nine clarifications: the disjointness of incomparable decl
 The formalization was completed in November 2026, and it found no further issues with the paper or the tools.
 It has two parts:
 
-- **[clafer-semantics](https://github.com/kbak/clafer-semantics)** defines the meaning of Clafer independently of any compiler, with the corrections K1–K5 and the decisions of these errata, and proves its properties in Lean 4. Its [key proved properties](https://github.com/kbak/clafer-semantics/blob/main/docs/proved-properties.md) include, for structural Clafer: the paper's Compile produces a valid model of Clafer Shapes (§6), gluing by resolved identity preserves the declarations, the source constraints of a selected fragment agree with the compiled and glued model, and a finite candidate checker decides structural satisfaction exactly (inheritance, root, parent and reference conditions, multiplicities, groups as in S3 and S4, disjointness as in K1). The telematics model of Appendix 6 is proved to have a satisfying interpretation.
-- **[clafer-compiler-lean](https://github.com/kbak/clafer-compiler-lean)** is a second Clafer-to-Alloy compiler, proved against that semantics. Every Alloy instance that it gets back decodes to a valid Clafer configuration, and every configuration that fits the scopes and the bit width has an Alloy instance; undefined values, such as an integer taken from an empty reference, stay undefined. Its [lessons](https://github.com/kbak/clafer-compiler-lean/blob/main/docs/lessons.md) state these guarantees and where they end.
+- **[clafer-semantics](https://github.com/gsdlab/clafer-semantics)** defines the meaning of Clafer independently of any compiler, with the corrections K1–K5 and the decisions of these errata, and proves its properties in Lean 4. Its [key proved properties](https://github.com/gsdlab/clafer-semantics/blob/main/docs/proved-properties.md) include, for structural Clafer: the paper's Compile produces a valid model of Clafer Shapes (§6), gluing by resolved identity preserves the declarations, the source constraints of a selected fragment agree with the compiled and glued model, and a finite candidate checker decides structural satisfaction exactly (inheritance, root, parent and reference conditions, multiplicities, groups as in S3 and S4, disjointness as in K1). The telematics model of Appendix 6 is proved to have a satisfying interpretation.
+- **[clafer-compiler-lean](https://github.com/gsdlab/clafer-compiler-lean)** is a second Clafer-to-Alloy compiler, proved against that semantics. Every Alloy instance that it gets back decodes to a valid Clafer configuration, and every configuration that fits the scopes and the bit width has an Alloy instance; undefined values, such as an integer taken from an empty reference, stay undefined. Its [lessons](https://github.com/gsdlab/clafer-compiler-lean/blob/main/docs/lessons.md) state these guarantees and where they end.
 
 **What it does not cover:** the Clafer tools themselves. The Haskell compiler, chocosolver and claferIG are not proved; they agree with the formalization on the cases compared, within the language that both compilers accept, which is smaller than the tools'. Parsing, the Alloy Analyzer and the SAT solvers are outside the proofs, and a bounded search proves nothing beyond its scopes.
 
@@ -266,6 +267,6 @@ It has two parts:
 
 - clafer's [CHANGES.md](../CHANGES.md), versions 0.5.3–0.5.7, and chocosolver's [CHANGES.md](https://github.com/gsdlab/chocosolver/blob/master/CHANGES.md).
 - clafer's [CheatSheet](CheatSheet.md), which describes the current rules.
-- clafer-semantics: [proved-properties.md](https://github.com/kbak/clafer-semantics/blob/main/docs/proved-properties.md), [sosym-errata.md](https://github.com/kbak/clafer-semantics/blob/main/docs/sosym-errata.md), [sources.md](https://github.com/kbak/clafer-semantics/blob/main/docs/sources.md) (current child-default policy), [group-compilation.md](https://github.com/kbak/clafer-semantics/blob/main/docs/group-compilation.md), [resolved-ir-comparison.md](https://github.com/kbak/clafer-semantics/blob/main/docs/resolved-ir-comparison.md) (decisions D1–D8), and [kbak/clafer-semantics#115](https://github.com/kbak/clafer-semantics/issues/115), the report of the fixes in 0.5.4.
-- clafer-compiler-lean: [lessons.md](https://github.com/kbak/clafer-compiler-lean/blob/main/docs/lessons.md), and [kbak/clafer-compiler-lean#68](https://github.com/kbak/clafer-compiler-lean/pull/68) (S9).
+- clafer-semantics: [proved-properties.md](https://github.com/gsdlab/clafer-semantics/blob/main/docs/proved-properties.md), [sosym-errata.md](https://github.com/gsdlab/clafer-semantics/blob/main/docs/sosym-errata.md), [sources.md](https://github.com/gsdlab/clafer-semantics/blob/main/docs/sources.md) (current child-default policy), [group-compilation.md](https://github.com/gsdlab/clafer-semantics/blob/main/docs/group-compilation.md), [resolved-ir-comparison.md](https://github.com/gsdlab/clafer-semantics/blob/main/docs/resolved-ir-comparison.md) (decisions D1–D8), and [gsdlab/clafer-semantics#115](https://github.com/gsdlab/clafer-semantics/issues/115), the report of the fixes in 0.5.4.
+- clafer-compiler-lean: [lessons.md](https://github.com/gsdlab/clafer-compiler-lean/blob/main/docs/lessons.md), and [gsdlab/clafer-compiler-lean#68](https://github.com/gsdlab/clafer-compiler-lean/pull/68) (S9).
 - clafer commits `cf9921b` (2011, keyword-based child defaults), `65a23bb` (2013, the interval rule), `3ce5252` (2015, groups count inherited children).

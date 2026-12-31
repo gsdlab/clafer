@@ -1,0 +1,27 @@
+defaultScope(1);
+stringLength(16);
+
+$a = Clafer("a").withCard(1, 1);
+$b = Clafer("b").withCard(1, 1);
+$c = Clafer("c").withCard(1, 1);
+$d = Clafer("d").withCard(1, 1);
+$e = Clafer("e").withCard(1, 1);
+$f = Clafer("f").withCard(1, 1);
+$a.refToUnique(Int);
+$b.refToUnique(Int);
+$c.refToUnique(Int);
+$d.refToUnique(Int);
+$e.refToUnique(Int);
+$f.refToUnique(Int);
+Constraint(implies(some(global($a)), equal(joinRef(global($a)), constant(-1))));
+Constraint(implies(some(global($b)), equal(joinRef(global($b)), constant(-3))));
+Constraint(implies(some(global($c)), equal(joinRef(global($c)), constant(-1))));
+$d.addConstraint(or(equal(joinRef($this()), constant(-1)), equal(joinRef($this()), constant(6))));
+Constraint(implies(some(global($e)), equal(joinRef(global($e)), constant(1))));
+Constraint(implies(some(global($f)), equal(joinRef(global($f)), constant(3))));
+assert(equal(joinRef(global($a)), constant(-1)));
+assert(equal(joinRef(global($b)), constant(-3)));
+assert(equal(joinRef(global($c)), constant(-1)));
+assert(or(equal(joinRef(global($d)), constant(-1)), equal(joinRef(global($d)), constant(6))));
+assert(equal(joinRef(global($e)), constant(1)));
+assert(equal(joinRef(global($f)), constant(3)));

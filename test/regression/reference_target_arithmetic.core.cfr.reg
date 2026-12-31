@@ -1,0 +1,21 @@
+//# OPTIONS --explicit --core
+0..* a -> int 1..1 {}
+[(some a) => (a.dref = -1)] // =, reference_target_arithmetic.cfr:2:1
+0..* b -> int 1..1 {}
+[(some b) => (b.dref = -3)] // =, reference_target_arithmetic.cfr:3:1
+0..* c -> int 1..1 {}
+[(some c) => (c.dref = -1)] // =, reference_target_arithmetic.cfr:4:1
+0..* d -> int 1..1 {
+  [(this.dref = -1) || (this.dref = 6)]
+}
+0..* e -> int 1..1 {}
+[(some e) => (e.dref = 1)] // =, reference_target_arithmetic.cfr:6:1
+0..* f -> int 1..1 {}
+[(some f) => (f.dref = 3)] // =, reference_target_arithmetic.cfr:7:1
+
+assert [a.dref = -1]
+assert [b.dref = -3]
+assert [c.dref = -1]
+assert [(d.dref = -1) || (d.dref = 6)]
+assert [e.dref = 1]
+assert [f.dref = 3]
