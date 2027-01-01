@@ -3,7 +3,7 @@
 The cheat sheet is based on the [grammar](https://github.com/gsdlab/clafer/blob/master/src/clafer.cf) and the [generated syntax documentation](https://github.com/gsdlab/clafer/raw/master/doc/clafer.pdf).
 The cheat sheet additionally provides commentary and type information, while sacrificing formality of the grammar.
 
-## Compile and solve (implementation in Java) (0.6.1)
+## Compile and solve (implementation in Java)
 
 Use Java 21+ and the `claferc` and `clafersg` launchers with their companion jars. Compile a model, inspect its explicit form, then solve the source directly:
 
