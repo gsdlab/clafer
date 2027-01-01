@@ -2,6 +2,8 @@
 
 * Links point to the Java tools' renamed repository, [gsdlab/clafer-java](https://github.com/gsdlab/clafer-java) (formerly gsdlab/chocosolver).
 
+* README: the `stack` command installs the current release, the Java tools that the web tools use by default, the contributors, release tags instead of the former branch `develop`, and working links. CI validates with clafersg 0.7.0.
+
 ##### Clafer Version 0.7.0, Dec 31, 2026
 
 * Builds with GHC 9.12.5 (Stackage lts-25.3).
