@@ -31,7 +31,7 @@ jobs:
           restore-keys: ${{ runner.os }}-clafer-stack-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gsdlab/chocosolver
+          repository: gsdlab/clafer-java
           ref: 7b190027b0eaacedf8be7dddcf60f40c944f94d7 # 0.6.1
           path: .ci-chocosolver
           persist-credentials: false

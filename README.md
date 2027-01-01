@@ -47,7 +47,7 @@ Currently, the compiler is used by
 
 * Backends
   * Alloy-based Instance Generator ([ClaferIG](https://github.com/gsdlab/claferIG)),
-  * Choco3-based Instance Generator and Multi-Objective Optimizer ([chocosolver](https://github.com/gsdlab/chocosolver).
+  * Choco3-based Instance Generator and Multi-Objective Optimizer ([clafer-java](https://github.com/gsdlab/clafer-java), formerly chocosolver).
 * Web Frontends
   * Clafer Integrated Development Environment ([ClaferIDE](https://github.com/gsdlab/claferIDE)),
   * Clafer Configurator ([ClaferConfigurator](https://github.com/gsdlab/ClaferConfigurator)),
@@ -75,7 +75,7 @@ The compiler itself needs nothing else. The following are optional, regardless o
   * only needed for validating the outputs (`--validate`) and for `--ecore2clafer`
 * [Alloy 6.2.0](https://github.com/AlloyTools/org.alloytools.alloy/releases/tag/v6.2.0) (`alloy6.2.0.jar`)
   * only needed for validating the Alloy output (`--validate`)
-* `clafersg.jar` from [chocosolver](https://github.com/gsdlab/chocosolver)
+* `clafersg.jar` from [clafer-java](https://github.com/gsdlab/clafer-java), formerly chocosolver
   * only needed for validating the Choco output (`--validate`)
 * `ecore2clafer.jar` (in this repository)
   * only needed for `--ecore2clafer`

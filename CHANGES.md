@@ -1,3 +1,7 @@
+##### Clafer, Unreleased
+
+* Links point to the Java tools' renamed repository, [gsdlab/clafer-java](https://github.com/gsdlab/clafer-java) (formerly gsdlab/chocosolver).
+
 ##### Clafer Version 0.7.0, Dec 31, 2026
 
 * Builds with GHC 9.12.5 (Stackage lts-25.3).

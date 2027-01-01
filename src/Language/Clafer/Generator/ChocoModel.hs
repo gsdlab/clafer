@@ -20,7 +20,7 @@
  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  SOFTWARE.
 -}
--- | The model the <https://github.com/gsdlab/chocosolver Chocosolver> solves, built by one walk
+-- | The model the <https://github.com/gsdlab/clafer-java Chocosolver> solves, built by one walk
 --   over the IR, which "Language.Clafer.Generator.Choco" prints as JavaScript and
 --   "Language.Clafer.Generator.Explicit" as an explicit Clafer model, so that both give the same
 --   model.
