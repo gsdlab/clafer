@@ -523,6 +523,9 @@ let <name> = <expression> in <boolean expression>
 ```
 
 `let` binds the value that the expression has where the `let` is, so a temporal model can compare it with a later state: `[ let v = x.dref in X (x.dref != v) ]` says that `x` changes its value in every step.
+This is value capture, which both compilers have since 0.6.1.
+It differs from Alloy's own `let`, which is a syntactic substitution, as Clafer's was in 0.5.8 and 0.6.0: there, `v` would be evaluated again in the later state, and the constraint above could never hold.
+The bound value of a reference clafer itself, `let v = x`, is its instance, not its target: write `x.dref` to capture the target.
 
 ### Numeric expressions
 
@@ -1132,11 +1135,11 @@ The last column says whether the Haskell compiler `clafer` supports it, and so C
 </tr>
 
 <tr>
-<td><code>let</code></td>
+<td><code>let</code>, with value capture since 0.6.1</td>
 <td>0.5.8</td>
 <td>0.5.8</td>
 <td>0.6.1</td>
-<td>yes</td>
+<td>yes, with value capture since 0.6.1</td>
 </tr>
 
 <tr>
