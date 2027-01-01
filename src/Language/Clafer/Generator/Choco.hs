@@ -20,7 +20,7 @@
  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  SOFTWARE.
 -}
--- | Generates JS representation of IR for the <https://github.com/gsdlab/chocosolver Chocosolver>.
+-- | Generates JS representation of IR for the <https://github.com/gsdlab/clafer-java Chocosolver>.
 module Language.Clafer.Generator.Choco (genCModule) where
 
 import Data.Char (chr, isHexDigit, ord)

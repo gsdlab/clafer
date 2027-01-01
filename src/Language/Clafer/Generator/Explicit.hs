@@ -21,7 +21,7 @@
  SOFTWARE.
 -}
 -- | Generates the explicit form of a model: the Clafer model the
---   <https://github.com/gsdlab/chocosolver Chocosolver> solves, with nothing left implicit, and
+--   <https://github.com/gsdlab/clafer-java Chocosolver> solves, with nothing left implicit, and
 --   its scope file (@clafer -m clafer@, @--meta-data@).
 module Language.Clafer.Generator.Explicit (genExplicitModule, withoutOrigins) where
 
