@@ -296,7 +296,7 @@ For numeric groups, the paper's rule is the tools' rule (S1 and S2 in the [stati
 
 **Clafer 0.5.6:** the Alloy output looks for lasso traces of up to `--tl` states (10 by default) within the scopes, which bound the instance identities across the trace (T1). The simple scope analysis computes the scopes from the multiplicities, which bound the instances in a state, so a model that replaces instances may need larger scopes than it infers.
 "No counterexample" from claferIG's `check` holds only within the scopes and the maximum trace length.
-The Choco backend does not support temporal models.
+The Choco-solver backend does not support temporal models.
 
 **Formalized:** evaluating a formula on a lasso gives exactly its truth on the infinite trace that the lasso represents, including the births, deaths and cancelled obligations at the loop ([finite verification](https://github.com/gsdlab/clafer-semantics/blob/main/docs/behavioral-verification.md)). This is about one given lasso: not every infinite trace is a lasso, and finding no lasso within a bound does not show that there is no trace.
 

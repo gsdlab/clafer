@@ -28,7 +28,7 @@ Some items concern both papers: S1 and S2 correspond to T10 there, and S3 to the
 | S3 | Clarification | A group counts its own and the inherited children; abstract groups are inheritable bounds | §4.2.1, §6.2.2, App. 3 | 0.3.9 |
 | S4 | Clarification | A group counts child instances, and each bag entry counts | §4.2.1, App. 3 | — |
 | S5 | Change | A group whose lower bound the children cannot reach is a compile error | App. 3 | 0.5.4 |
-| S6 | Change | Abstract clafers may be nested under concrete clafers | §5.3.4, p. 823 | 0.3.9 (Alloy), 0.5.6 (Choco) |
+| S6 | Change | Abstract clafers may be nested under concrete clafers | §5.3.4, p. 823 | 0.3.9 (Alloy), 0.5.6 (Choco-solver) |
 | S7 | Clarification | `parent` at the top level: the synthetic root, and top-level abstract clafers | §5.3.4, p. 823; App. 4 | 0.5.3, 0.5.7 |
 | S8 | Clarification | Implicit `.dref` | App. 4, p. 840 | 0.5.3 for unions |
 | S9 | Correction, clarification | Name resolution: Ancestors before Targets, and the rules beyond the paper's | App. 4, pp. 840–841 | 0.5.3, 0.5.6 |
@@ -112,7 +112,7 @@ clafer-semantics counts the same way: distinct child head objects, with distinct
 **Paper:** a group whose lower bound the children cannot reach, e.g. `xor` over no children, makes every instance of its clafer invalid.
 The model is then satisfiable only when the clafer has no instances.
 
-**Tools (0.5.3):** such a group was skipped in the Alloy and Choco output, so `Phone / xor Mode` with no children under `Mode` gave instances with `Mode`.
+**Tools (0.5.3):** such a group was skipped in the Alloy and Choco-solver output, so `Phone / xor Mode` with no children under `Mode` gave instances with `Mode`.
 
 **Tools (0.5.4):** it is a compile error, decided by the maintainers on 2026-10-24.
 Examples are `xor` or `or` over no children, and `3..*` over two optional children.
@@ -138,7 +138,7 @@ System
 The concrete clafer is the parent of the instances of the abstract clafer's subclafers.
 A clafer that extends a nested abstract clafer must have the same parent, as in §5.5, or be nested in a clafer that extends that parent (`extends_nested_abstract_in_context.cfr`).
 The Alloy backend supports it since 0.3.9.
-The Choco backend supports abstract clafers nested in abstract clafers since 0.4.3, and nested in concrete clafers since 0.5.6 ([gsdlab/chocosolver#23](https://github.com/gsdlab/chocosolver/issues/23)), with the same instances as claferIG.
+The Choco-solver backend supports abstract clafers nested in abstract clafers since 0.4.3, and nested in concrete clafers since 0.5.6 ([gsdlab/chocosolver#23](https://github.com/gsdlab/chocosolver/issues/23)), with the same instances as claferIG.
 
 ## S7. `parent` at the top level (clarification)
 
@@ -148,7 +148,7 @@ So `parent` is undefined in the context of such a clafer, e.g. in a constraint o
 The paper does not say what `parent` of a top-level concrete clafer denotes in a constraint, nor what the reserved name `root` denotes; by the containment hierarchy, it is the root.
 
 **Tools, top-level concrete clafers (0.5.7, [gsdlab/clafer#112](https://github.com/gsdlab/clafer/issues/112)):** `parent` of an instance of a top-level concrete clafer is the root, as in the paper.
-The root has no atom in the static outputs (Alloy, Choco): a navigation from it is a navigation from the top level, so in a top-level clafer `b`, `parent.a` is `root.a`, i.e. `a`.
+The root has no atom in the static outputs (Alloy, Choco-solver): a navigation from it is a navigation from the top level, so in a top-level clafer `b`, `parent.a` is `root.a`, i.e. `a`.
 As the paper's singleton, `some root`, `one root` and `lone root` hold, `no root` does not, and `#root` is 1.
 Other uses of `root` as a set, e.g. a union or a variable ranging over it, are refused, since the outputs have no atom for it; a comparison of `root` with a clafer is a type error, and `root = root` is redundant.
 The parent of a set of instances, e.g. `a.parent` for `a ?`, is the relational join: the root when an instance exists, and empty otherwise. So `some a.parent` is `some a`, `#a.parent` is 1 or 0, and `a.parent.c` is `c` when `a` exists.
@@ -156,7 +156,7 @@ The temporal output has a root signature, and translates `parent` with the paren
 Up to 0.5.6, `parent` of a top-level concrete clafer compiled to Alloy that refers to a missing relation (`this.~@r_c0_b`) and failed in chocosolver ("Cannot join c0_b . parent"); `[ some root ]` compiled to an undefined `root`.
 
 **Tools, top-level abstract clafers (0.5.3, [gsdlab/clafer#84](https://github.com/gsdlab/clafer/issues/84)):** `parent` of an instance of a top-level abstract clafer is its actual parent, i.e. the parent of the concrete subclafer that it is an instance of.
-In the Alloy output, it is the union of the parent relations of the subclafers, and the Choco backend does the same.
+In the Alloy output, it is the union of the parent relations of the subclafers, and the Choco-solver backend does the same.
 For a subclafer at the top level, the actual parent is the root, which neither output had up to 0.5.6: in Alloy, the instances of the top-level subclafers had no parent, so `abstract Feat [ some parent ]` with `f1 : Feat` at the top level and `f2 : Feat` in `g` had no instances, and chocosolver refused the model.
 Since 0.5.7 (#112), a constraint of such a clafer on the parent of `this` is split on `this`: for the instances of the top-level subclafers, the parent is the root, and for those of each nested subclafer, its parent.
 When all the subclafers are at the top level, the parent is the root.
@@ -219,11 +219,11 @@ This is [gsdlab/clafer#82](https://github.com/gsdlab/clafer/issues/82), which wa
 **Tools:**
 
 - **Types:** `integer` (`int`), `string`, `decimal` (0.5.5), `double` and `real`. Integers are decimals, and decimals and doubles are reals. A decimal and a double do not mix, because most decimals are not doubles.
-- **Decimals:** they have a fixed number of fractional digits, the model's scale: the most fractional digits of its literals as written, or `--decimal-digits`. `decimal * decimal` and divisions with a decimal round half away from zero, and a division of integers stays an integer division. The Choco backend and, since 0.6.1, the Z3 backend (`clafersg --backend z3`) support decimals.
+- **Decimals:** they have a fixed number of fractional digits, the model's scale: the most fractional digits of its literals as written, or `--decimal-digits`. `decimal * decimal` and divisions with a decimal round half away from zero, and a division of integers stays an integer division. The Choco-solver backend and, since 0.6.1, the Z3 backend (`clafersg --backend z3`) support decimals.
 - **`double` and `real`:** only the Z3 backend (0.6.1) supports them: `real` exactly, `double` as IEEE 754 binary64.
 - **Arithmetic:** also `*`, `/`, `%`, `sum`, `product`, `min`, `max` and `#`. The operands of `+` and `-` need not have the same type, unlike the paper's rule `Exp1 :: τ, Exp2 :: τ`: an integer and a decimal give a decimal.
 - **Absent integer operands ([#65](https://github.com/gsdlab/clafer/issues/65)):** the accepted [D3 conversion](https://github.com/gsdlab/clafer-semantics/blob/b87c1425494c22c3456b8ec80129531141d2b738/docs/behavioral-structure.md#integer-set-conversion) sums the distinct values of an integer collection, so a defined empty collection contributes zero in every arithmetic operand, including multiplication. This is distinct from the historical core's strict singleton extraction and from an undefined expression. Explicit reference aggregates count occurrences, with empty sum zero and empty product one. To omit absent factors, write `product (a ++ b)` instead of `a * b`; see the [examples](CheatSheet.md#numeric-expressions). No change to the accepted semantics is needed.
-- **Bounded integers:** Alloy and Choco bound integers. Alloy uses a bit width, and its integers wrap around. Choco uses the range `--minint`..`--maxint` (0.5.3, also in `//# OPTIONS`). The Z3 backend (0.6.1) has unbounded integers, unless `--minint` or `--maxint` bounds them.
+- **Bounded integers:** Alloy and Choco-solver bound integers. Alloy uses a bit width, and its integers wrap around. Choco-solver uses the range `--minint`..`--maxint` (0.5.3, also in `//# OPTIONS`). The Z3 backend (0.6.1) has unbounded integers, unless `--minint` or `--maxint` bounds them.
 
 ## S12. Assertions (extension)
 

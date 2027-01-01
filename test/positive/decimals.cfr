@@ -1,7 +1,7 @@
 // Decimals: numbers with a fixed number of fractional digits, the decimal scale of
 // the model, here 2, the most fractional digits of the literals (--decimal-digits
 // overrides it). decimal * decimal and divisions with a decimal round half away from
-// zero; a division of integers stays an integer division. Choco only.
+// zero; a division of integers stays an integer division. Choco-solver only.
 
 abstract Feature
     cost -> decimal

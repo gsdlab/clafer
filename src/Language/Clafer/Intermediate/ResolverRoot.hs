@@ -121,7 +121,7 @@ resolveRootModule (imodule, _)
       case parentKindOf l' of
         Just ParentRoot | isSingle l' || alwaysExists l' -> return $ toRoot pexp
         Just (ParentMixed _ _) | isThis l', RootParent <- split -> return $ toRoot pexp
-        -- this as an instance of one nested subclafer, whose parent Choco can take: that of
+        -- this as an instance of one nested subclafer, whose parent Choco-solver can take: that of
         -- the abstract clafer, or of a union of clafers, it cannot
         Just (ParentMixed _ _) | isThis l', NestedParent n <- split ->
           return pexp{_exp = IFunExp op' [l'{_exp = IFunExp iIntersection [l', unionOf [n]]}, r]}

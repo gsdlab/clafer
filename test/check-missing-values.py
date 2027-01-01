@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Check Haskell-generated Alloy/Choco meanings for #65 and #148.
+"""Check Haskell-generated Alloy/Choco-solver meanings for #65 and #148.
 
 Run from test/: check-missing-values.py JOBS CLAFER [CLAFER_ARGS...].
-The integer witnesses fit Alloy's default bit width and Choco's default range.
+The integer witnesses fit Alloy's default bit width and Choco-solver's default range.
 """
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -78,8 +78,8 @@ def check(args):
         run([*compiler, "-m", "choco", str(model)])
         output = run(["java", "-jar", "../clafersg.jar", "--file", str(model.with_suffix(".js")), "-n", "1"])
         count = re.search(r"Generated ([01]) instance\(s\)", output)
-        assert count, "Missing Choco result: " + output
-        assert bool(int(count[1])) == expected, "Unexpected Choco satisfiability: " + output
+        assert count, "Missing Choco-solver result: " + output
+        assert bool(int(count[1])) == expected, "Unexpected Choco-solver satisfiability: " + output
         if alloy:
             run([*compiler, "-m", "alloy", str(model)])
             output = run(["java", "-jar", "../alloy6.2.0.jar", "exec", "-f", "-c", "0",

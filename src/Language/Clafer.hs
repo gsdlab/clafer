@@ -686,7 +686,7 @@ generate =
       -- the scopes of the solvers, and of all the clafers for the scope file of the explicit model
       scopes = getScopeStrategy (scope_strategy cargs) $ zeroUnusedAbstracts solvedModule
       explicitScopes = getScopeStrategy (scope_strategy cargs) $ zeroUnusedAbstracts iModule
-      -- the scopes are used by the Alloy and Choco outputs only
+      -- the scopes are used by the Alloy and Choco-solver outputs only
       scopeWarnings = if any (`elem` modes) [Alloy, AlloyLtl, Choco]
                       then showLargeScopes (inputFiles env) $ largeReferenceScopes iModule scopes
                       else ""
@@ -826,7 +826,7 @@ generate =
                   }) ]
           else []
         )
-        -- result for Choco
+        -- result for Choco-solver
         ++ (if Choco `elem` modes
             then if hasNoRealLiterals && hasNoReferenceToReal && staticClaferSubset
                  then [(Choco, case genCModule (chocoModule, genv{uidClaferMap = createUidIClaferMap chocoModule}) scopes (minint cargs, maxint cargs) (decimal_digits cargs) otherTokens' of
@@ -845,8 +845,8 @@ generate =
                  else [(Choco,
                         NoCompilerResult {
                           reason = if not staticClaferSubset
-                            then "Choco output unavailable because the model contains temporal operators"
-                            else "Choco output unavailable because the model contains: "
+                            then "Choco-solver output unavailable because the model contains temporal operators"
+                            else "Choco-solver output unavailable because the model contains: "
                                  ++ (if hasNoRealLiterals then "" else "a real or double literal, ")
                                  ++ (if hasNoReferenceToReal then "" else "a reference to a real or double. ")
                         })

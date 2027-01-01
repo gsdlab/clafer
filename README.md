@@ -29,7 +29,7 @@ over time and checking properties of possible behaviors.
 Many applications actually combine these. For example, see [Technical Report: Case Studies on E/E Architectures for Power Window and Central Door Locks Systems](http://www.clafer.org/2016/06/technical-report-case-studies-on-ee.html).
 
 For examples of behavior modeling, see [Behavioral Modeling](https://wiselab.uwaterloo.ca/modelwiki/#behavioral-modeling) section on the wiki.
-Behavior models compile to the temporal logic of Alloy 6: [ClaferIG](https://github.com/gsdlab/claferIG) generates their traces and checks their assertions, and so does `clafersg`, which solves them with Alloy. The Choco backend supports only static models. Since 0.6.1, `clafersg --backend z3` solves static and temporal models with Z3, including `real`, `double` and unbounded integers.
+Behavior models compile to the temporal logic of Alloy 6: [ClaferIG](https://github.com/gsdlab/claferIG) generates their traces and checks their assertions, and so does `clafersg`, which solves them with Alloy. The Choco-solver backend supports only static models. Since 0.6.1, `clafersg --backend z3` solves static and temporal models with Z3, including `real`, `double` and unbounded integers.
 
 ### Resources
 
@@ -41,12 +41,12 @@ Behavior models compile to the temporal logic of Alloy 6: [ClaferIG](https://git
 # Clafer, the compiler
 
 Clafer compiler provides a reference implementation of Clafer, the language.
-It translates models in Clafer to other formats (e.g., Alloy, JSON, JS, HTML, DOT) to allow for reasoning and processing with existing tools (Alloy Analyzer, Choco, and GraphViz).
+It translates models in Clafer to other formats (e.g., Alloy, JSON, JS, HTML, DOT) to allow for reasoning and processing with existing tools (Alloy Analyzer, Choco-solver, and GraphViz).
 
 This compiler, written in Haskell, is used by the Alloy-based Instance Generator ([ClaferIG](https://github.com/gsdlab/claferIG)).
 
 The Java implementation, [clafer-java](https://github.com/gsdlab/clafer-java) (formerly chocosolver), has its own compiler, `claferc`, and
-the instance generator and multi-objective optimizer `clafersg` with the backends Choco, Alloy, and Z3. By default, these use the Java tools:
+the instance generator and multi-objective optimizer `clafersg` with the backends Choco-solver, Alloy, and Z3. By default, these use the Java tools:
 
 * Clafer Integrated Development Environment ([ClaferIDE](https://github.com/gsdlab/claferIDE)),
 * Clafer Configurator ([ClaferConfigurator](https://github.com/gsdlab/ClaferConfigurator)),
@@ -76,7 +76,7 @@ The compiler itself needs nothing else. The following are optional, regardless o
 * [Alloy 6.2.0](https://github.com/AlloyTools/org.alloytools.alloy/releases/tag/v6.2.0) (`alloy6.2.0.jar`)
   * only needed for validating the Alloy output (`--validate`)
 * `clafersg.jar` from [clafer-java](https://github.com/gsdlab/clafer-java), formerly chocosolver
-  * only needed for validating the Choco output (`--validate`); it requires Java 21 or newer
+  * only needed for validating the Choco-solver output (`--validate`); it requires Java 21 or newer
 * `ecore2clafer.jar` (in this repository)
   * only needed for `--ecore2clafer`
 * [GraphViz](http://graphviz.org/)
@@ -125,7 +125,7 @@ The executable is copied to `~/.local/bin`.
 
 #### Tools for validation
 
-To use `--validate`, put `alloy6.2.0.jar` (and `clafersg.jar` for the Choco output) into a directory, and pass it with `--tooldir=<directory>`.
+To use `--validate`, put `alloy6.2.0.jar` (and `clafersg.jar` for the Choco-solver output) into a directory, and pass it with `--tooldir=<directory>`.
 In a checkout of this repository, `make alloy6.2.0.jar` downloads the Alloy jar.
 
 ### Installation from the source code
@@ -205,10 +205,11 @@ Common flags:
                                           representation written in DOT
                                           language); 'cvlgraph' (cvl notation
                                           representation written in DOT
-                                          language); 'choco' (Choco constraint
-                                          programming solver). Multiple modes
-                                          can be specified at the same time,
-                                          e.g., '-m alloy -m html'.
+                                          language); 'choco' (Choco-solver
+                                          constraint programming solver).
+                                          Multiple modes can be specified at
+                                          the same time, e.g., '-m alloy -m
+                                          html'.
   -o --console-output                     Output code on console.
   -i --flatten-inheritance                Flatten inheritance ('alloy' mode
                                           only).
@@ -250,21 +251,23 @@ Common flags:
                                           model, which compiles to the same
                                           core without them.
   -k --keep-unused                        Keep the abstract clafers that
-                                          nothing needs in the Alloy and Choco
-                                          outputs, which leave them out to
-                                          solve less; the explicit models and
-                                          the JSON output always keep them.
+                                          nothing needs in the Alloy and
+                                          Choco-solver outputs, which leave
+                                          them out to solve less; the explicit
+                                          models and the JSON output always
+                                          keep them.
   -s --no-stats                           Don't print statistics.
   -v --validate                           Validate outputs of all modes, and
                                           exit with 1 if a tool rejects one.
                                           Uses '<tooldir>/alloy6.2.0.jar' for
                                           Alloy models,
-                                          '<tooldir>/clafersg.jar' for Choco
-                                          models, dot for graphs, and clafer
-                                          itself for explicit models, which
-                                          must compile to themselves. Use
-                                          '--tooldir' to override the default
-                                          location ('.') of these tools.
+                                          '<tooldir>/clafersg.jar' for
+                                          Choco-solver models, dot for graphs,
+                                          and clafer itself for explicit
+                                          models, which must compile to
+                                          themselves. Use '--tooldir' to
+                                          override the default location ('.')
+                                          of these tools.
      --tooldir=DIR                        Specify the tools directory
                                           ('validate' only). Default: '.'
                                           (current directory).
@@ -275,7 +278,8 @@ Common flags:
      --add-graph                          Add a graph to the generated html
                                           model ('html' mode only). Requires
                                           the "dot" executable to be on the
-                                          system path.
+                                          system path; warns and omits the
+                                          graph if it fails.
      --sr --show-references               Whether the links for references
                                           should be rendered. ('html' and
                                           'graph' modes only).
@@ -292,11 +296,11 @@ Common flags:
      --meta-data                          Generate a 'fully qualified
                                           name'-'least-partially-qualified
                                           name'-'unique ID' map ('.cfr-map').
-                                          In Alloy and Choco modes, generate
-                                          the scopes map ('.cfr-scope'); in
-                                          Clafer mode, the explicit model's
-                                          scope file with every scope
-                                          ('.des.cfr-scope', or
+                                          In Alloy and Choco-solver modes,
+                                          generate the scopes map
+                                          ('.cfr-scope'); in Clafer mode, the
+                                          explicit model's scope file with
+                                          every scope ('.des.cfr-scope', or
                                           '.core.cfr-scope' with --core).
      --minint=INT                         Smallest integer value ('choco'
                                           mode only). Default: -128, chosen by
@@ -384,7 +388,7 @@ See [#100](https://github.com/gsdlab/clafer/issues/100) for the design.
 
 ### Unique names of clafers (UIDs)
 
-Every clafer has a unique name, its UID, which the outputs use for it: the Alloy signatures, the Choco model, the explicit model (`-m clafer`), the JSON IR, the anchors of the HTML output, and the scope files (`.cfr-scope`). The UID of a clafer is its least-partially-qualified name, with `__` between the names:
+Every clafer has a unique name, its UID, which the outputs use for it: the Alloy signatures, the Choco-solver model, the explicit model (`-m clafer`), the JSON IR, the anchors of the HTML output, and the scope files (`.cfr-scope`). The UID of a clafer is its least-partially-qualified name, with `__` between the names:
 
 ```
 size          // root__size: another clafer named size exists
@@ -395,7 +399,7 @@ x
 
 An apostrophe in a name is `_prime` in the UID (`a'` is `a_prime`), and a UID that would be the same as one before it in the model gets `__2`, `__3`, .... A lookup by name, e.g., in a scope file or claferIG's `i size 3`, takes a UID or a qualified name, which names all the clafers whose paths end with it: `size` names both clafers above, `x__size` the one in `x`, and `root__size` the top-level one. The older form `x::size` and `::size` is read too. A name with `__` is a warning, since `__` separates the names of a UID.
 
-The outputs write the UIDs in the form their language allows: the Alloy output renames a clafer whose UID is an Alloy keyword or a name the Alloy output uses (e.g., `sig` is `sig_1`), and the variables of the Choco output are `$` and the UID (`$x__size`).
+The outputs write the UIDs in the form their language allows: the Alloy output renames a clafer whose UID is an Alloy keyword or a name the Alloy output uses (e.g., `sig` is `sig_1`), and the variables of the Choco-solver output are `$` and the UID (`$x__size`).
 
 ### Explicit models
 
@@ -403,9 +407,9 @@ The outputs write the UIDs in the form their language allows: the Alloy output r
 
 `-m clafer --core` writes the explicit core model, what the backends solve, to `model.core.cfr` (and `model.core.cfr-scope`); its first line, `//# OPTIONS --explicit --core`, makes it compile to itself, also without `--core` on the command line. With `--record-provenance`, it has the origin of each lowered clafer and constraint as a comment, e.g., `// final, model.cfr:56:5` ([doc/rich-and-core-explicit.md](doc/rich-and-core-explicit.md)).
 
-### Integer range of the Choco output
+### Integer range of the Choco-solver output
 
-The options `--minint` and `--maxint` set the range of integers that the Choco output (`-m choco`) allows, for example, for a model whose attributes and their sums exceed the default range:
+The options `--minint` and `--maxint` set the range of integers that the Choco-solver output (`-m choco`) allows, for example, for a model whose attributes and their sums exceed the default range:
 
 ```
 //# OPTIONS --minint=-1000 --maxint=1000

@@ -26,7 +26,7 @@ Decided for 0.6.0 (gsdlab/clafer-semantics#200; the design is in clafer-tools'
 `design/explicit-core.md`):
 
 - **The rich explicit model is what the backends read.** Each backend lowers it to what it
-  encodes best: the backends' capabilities are not nested (Choco has no temporal logic, Alloy
+  encodes best: the backends' capabilities are not nested (Choco-solver has no temporal logic, Alloy
   bounds the traces, SMV is finite-state), so no single lowered level suits all of them, and
   a core lowered for one backend would take from the others the constructs they encode
   natively, e.g., enumerations and finality. There are no lowering profiles: a backend that
@@ -209,7 +209,7 @@ the optimizer neither removes an abstract clafer that nothing needs nor changes 
 multiplicity: the written multiplicity is the only one of an abstract clafer in the IR, as the
 semantics' `authoredMultiplicity` is, and the explicit models and the JSON output keep it.
 Removing such a clafer and giving it no instances are optimizations for solving, the backends'
-choice. The Alloy and Choco outputs leave out the abstract clafers that nothing needs, unless
+choice. The Alloy and Choco-solver outputs leave out the abstract clafers that nothing needs, unless
 `-k` keeps them (`Optimizer.removeUnusedAbstracts`). An Alloy abstract signature without
 extensions has atoms of its own, so the Alloy backend gives an abstract clafer that nothing
 extends no instances (`Optimizer.zeroUnusedAbstracts`), while chocosolver's abstract clafers
@@ -227,7 +227,7 @@ model.cfr ── parse, desugar the defaults, resolve ──▶ IR (rich) ──
                                                        │
                                      ┌─────────────────┼─────────────────┐
                                      ▼                 ▼                 ▼
-                               static Alloy      temporal Alloy        Choco
+                               static Alloy      temporal Alloy        Choco-solver
 ```
 
 In this compiler every backend gets the core, so the explicit core model is what they solve,
@@ -249,7 +249,7 @@ the relations of the clafers that are final with all their ancestors in the rich
 `var` (`staticClafers` in `Finality`), which the core constraints of the finality modifiers
 allow, and it encodes the literals of an enumeration as constants (`enumLiterals` in `Core`):
 a `one sig` without a parent relation, whose finality constraints, which hold trivially, it
-leaves out by their origin. Static Alloy and Choco use the core alone. The scopes of all the
+leaves out by their origin. Static Alloy and Choco-solver use the core alone. The scopes of all the
 backends are computed from the rich IR: the multiplicities of the abstract clafers, the set
 references and the counting constraints as written. Other backends could
 do the same, e.g., an SMV backend for the patterns or a state machine view for the transitions.

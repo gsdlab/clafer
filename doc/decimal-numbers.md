@@ -1,4 +1,4 @@
-# Decimal numbers in the Choco backend: a fixed-point `decimal` type
+# Decimal numbers in the Choco-solver backend: a fixed-point `decimal` type
 
 Status: implemented in 0.5.5 (Oct 26, 2026): clafer gsdlab/clafer#102, chocosolver gsdlab/chocosolver#39,
 claferIG gsdlab/claferIG#39, the editors and the web tools. This document describes the implementation;
@@ -16,7 +16,7 @@ single- and multi-objective optimization, unsat cores.
 * `real` is the mathematical reals, reserved for native real variables (choco's `RealVar`, Ibex).
 * `double` is IEEE 754 binary floating point, for which neither backend has a solver.
 
-Since Clafer 0.6.1, `clafersg --backend z3` solves `real` exactly and `double` as binary64, and decimals too; Alloy and Choco still do not solve `real` and `double`.
+Since Clafer 0.6.1, `clafersg --backend z3` solves `real` exactly and `double` as binary64, and decimals too; Alloy and Choco-solver still do not solve `real` and `double`.
 
 The name says what is supported: `decimal`, like SQL's `DECIMAL`, is exact base-10 arithmetic, so
 `0.1 + 0.2 = 0.3` holds, which it does not for IEEE doubles. Calling the fixed-point type `double`
@@ -101,7 +101,7 @@ track. `s = 10^k`; `rdiv(n, d)` is division rounded half away from zero.
 | `if c then a else b` | the common type | branches converted |
 | `in`, `not in`, set `=`, `++`, `--`, `**` over decimals | decimal | unchanged, when both sides are decimals, or the integer side is a constant or a single value; a set of integers against a set of decimals is a type error |
 | `#` | int | unchanged |
-| anything with a `double` or a `real` | — | unsupported (no Choco output) |
+| anything with a `double` or a `real` | — | unsupported (no Choco-solver output) |
 
 `a · b` and `a · s` must not overflow: type analysis lowers `decimal * decimal` and divisions with a
 decimal to the AST operators `DecimalMul` and `DecimalDiv`, and an integer in a decimal context to
@@ -113,7 +113,7 @@ divisor is 1, or 1.0, outside the clafer's instances).
 
 ## Range
 
-* **Choco's limit:** an `IntVar` is bounded by `IntVar.MAX_INT_BOUND = Integer.MAX_VALUE / 100 =
+* **Choco-solver's limit:** an `IntVar` is bounded by `IntVar.MAX_INT_BOUND = Integer.MAX_VALUE / 100 =
   21,474,836`. Every scaled value must fit: with `k = 2`, decimals are within about ±214,748.36;
   with `k = 4`, about ±2,147.48.
 * **Decimal range:** the values of decimal refs lie in `[decimalLow, decimalHigh]`. By default
@@ -132,7 +132,7 @@ divisor is 1, or 1.0, outside the clafer's instances).
   do not fit are excluded. `decimal * int` is limited to the decimal range, as products outside
   `mulRange` are excluded for integers; `mulRange` keeps applying to integer products only.
   `decimal * decimal` and divisions with a decimal are not limited to the decimal range, only to a
-  domain Choco accepts: an operand can be the uninitialized ref of a clafer that does not exist,
+  domain Choco-solver accepts: an operand can be the uninitialized ref of a clafer that does not exist,
   beyond the range, and limiting the result forced every such clafer to exist
   (`[ all i : Item | i.ref * 1.5 <= 30 ]`). chocosolver does not warn about sums that may exceed
   the bound.
@@ -204,7 +204,7 @@ prints `rate -> 1.99` and `interest -> 199.0`.
 * `Intermediate/TypeSystem.hs`, `ResolverType.hs`: `TDecimal`, numeric: `decimal` with `integer`
   is `decimal`; with `double`, there is no common type. A `sum` of decimals is a decimal; a
   `product` of decimals is refused.
-* `Clafer.hs`: the Choco-mode check refuses references to `real`/`double` and double literals,
+* `Clafer.hs`: the Choco-solver-mode check refuses references to `real`/`double` and double literals,
   and allows decimals; Alloy also refuses decimals ("Alloy output unavailable because the model
   contains a decimal").
 * `Generator/Choco.hs`: `genTarget "decimal" = "Decimal"`; `IDecimal` emits `decimal("…")` with
@@ -215,7 +215,7 @@ prints `rate -> 1.99` and `interest -> 199.0`.
 * Tests: `test/positive/decimals.cfr` with its regression outputs, and the existing models whose
   decimal literals changed type.
 * `doc/CheatSheet.md`: `decimal` with `integer`, `double`, `real` and `string` in the predefined
-  sets, the literal rules, and a compatibility table row (Choco: 0.5.5, Alloy: -).
+  sets, the literal rules, and a compatibility table row (Choco-solver: 0.5.5, Alloy: -).
 
 ### chocosolver
 
@@ -270,7 +270,7 @@ instead of crashing.
 1. clafer: the `decimal` type, `IDecimal` literals and their typing; tests of the type system.
 2. chocosolver: AST type, scope, JS API, typing and lowering for `+ - * /` and comparisons,
    output; Java-API tests.
-3. clafer: the Choco generator (`Decimal`, `decimal(...)`, `decimalScale`), the options, the
+3. clafer: the Choco-solver generator (`Decimal`, `decimal(...)`, `decimalScale`), the options, the
    backend checks, tests.
 4. chocosolver: the fixed-point propagators, `sum`/`min`/`max`, sets, ternary, `%`, ranges and
    their checks, objectives.
