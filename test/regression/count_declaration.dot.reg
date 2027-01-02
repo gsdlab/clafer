@@ -1,0 +1,12 @@
+digraph "count_declaration"
+{
+rankdir=BT;
+ranksep=0.3;
+nodesep=0.1;
+graph [fontname=Sans fontsize=11];
+node [shape=box color=lightgray fontname=Sans fontsize=11 margin="0.02,0.02" height=0.2 ];
+edge [fontname=Sans fontsize=11];
+"A" [label="abstract A" URL="#A" tooltip="abstract A&#10;"];
+"count" [label="count" URL="#count" tooltip="count&#10;"];
+"b" [label="b : A" URL="#b" tooltip="b : A&#10;"];
+}

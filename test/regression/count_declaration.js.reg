@@ -1,0 +1,7 @@
+defaultScope(1);
+stringLength(16);
+
+$A = Abstract("A");
+$count = Clafer("count").withCard(1, 1);
+$b = Clafer("b").withCard(1, 1);
+$b.extending($A);

@@ -2876,13 +2876,21 @@ happyError ts' =
 myLexer = contextualTokens . tokens
 
 contextualTokens :: [Token] -> [Token]
-contextualTokens (PT p@(Pn off _ _) (T_PosIdent name) : next@(PT (Pn nextOff _ _) (TS "(" _)) : rest)
-  | nextOff == off + length name, Just code <- lookup name [("inverse",109),("closure",110),("rclosure",111),("dref",112),("parent",113)] =
-      PT p (TS name code) : next : contextualTokens rest
-contextualTokens (PT p (T_PosIdent "count") : n@(PT _ (T_PosIdent _)) : colon@(PT _ (TS ":" _)) : rest) =
-    PT p (TS "count" 114) : n : colon : contextualTokens rest
-contextualTokens (t : ts) = t : contextualTokens ts
-contextualTokens [] = []
+contextualTokens = go (0 :: Int)
+  where
+  go depth (PT p@(Pn off _ _) (T_PosIdent name) : next@(PT (Pn nextOff _ _) (TS "(" _)) : rest)
+    | nextOff == off + length name, Just code <- lookup name [("inverse",109),("closure",110),("rclosure",111),("dref",112),("parent",113)] =
+        PT p (TS name code) : next : go (depth + 1) rest
+  -- Before layout resolution, sibling declarations have no separator yet.
+  -- A multiline binder is unambiguous inside an expression delimiter, but
+  -- outside one, `count` and a following declaration must stay separate names.
+  go depth (PT p@(Pn _ line _) (T_PosIdent "count") : n@(PT (Pn _ nameLine _) (T_PosIdent _)) : colon@(PT _ (TS ":" _)) : rest)
+    | depth > 0 || line == nameLine = PT p (TS "count" 114) : n : colon : go depth rest
+  go depth (t@(PT _ (TS symbol _)) : ts)
+    | symbol `elem` ["(", "[", "<<"] = t : go (depth + 1) ts
+    | symbol `elem` [")", "]", ">>"] = t : go (max 0 (depth - 1)) ts
+  go depth (t : ts) = t : go depth ts
+  go _ [] = []
 
 gp x@(PT (Pn _ l c) _) = Span (Pos (toInteger l) (toInteger c)) (Pos (toInteger l) (toInteger c + toInteger (length $ prToken x)))
 pp (PT (Pn _ l c) _ :_) = Pos (toInteger l) (toInteger c)

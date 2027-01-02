@@ -32,6 +32,7 @@ def cases():
         ("let chosen = A in sum a : chosen where 1 = 1 | 1 = 2", True),
         ("sum (sum a : A where 1 = 1 | a.n) = 6", True),
         ("(count a : A where a.n > 2) = 2", True),
+        ("(count\n    a : A where a.n > 2) = 2", True),
         ("sum a' : A where some a' | a'.n = 6", True),
         ("sum a : A where (all a : A | a.n = 3) | a.n = 6", True),
     ]:
@@ -75,6 +76,16 @@ def cases():
            "[ p.inverse(Child.parent) = p.child ]\n"), True
     yield ("inverse ?\nclosure ?\nrclosure ?\ncount ?\nwhere ?\nx -> integer = 1\n"
            "[ inverse (x = 1) ]\n[ closure && rclosure && count && where ]\n"), True
+    # A following declaration must not consume an ordinary `count` name as an
+    # aggregate introducer. Keep abstract declarations instantiated for Java's
+    # explicit-form scope import.
+    for source in [
+        "abstract A\ncount\nb : A\n",
+        "abstract A\nP\n  count\n  b : A\n",
+        "abstract A\nabstract count\nb : A\nx : count\n",
+        "abstract A\nabstract count\nx : count\nb : A\n",
+    ]:
+        yield source, True
     yield "x -> integer = 0x0F\n[ x = 0b0000_1111 ]\n[ -0B1_01 = -5 ]\n", True
 
 

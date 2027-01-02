@@ -293,6 +293,31 @@ case_CommentsNotInLayout = do
         @? "Wrong nesting: " ++ show (map parentOf ["on", "normal", "flashing", "off", "B", "C"])
     startOf "on" == [(2, 15)] @? "Position of on changed: " ++ show (startOf "on")
 
+-- The contextual aggregate keyword must not consume a declaration on the next
+-- line. Expression delimiters still allow a multiline count binder.
+case_ContextualCountLayout :: Assertion
+case_ContextualCountLayout = do
+    let compiles args' source = case compileOneFragment args' source of
+          Left errs' -> assertFailure $ source ++ "\n" ++ show errs'
+          Right _ -> return ()
+        declarations =
+          [ "abstract A\ncount\nb : A\n"
+          , "abstract A\nP {\n  count\n  b : A\n}\n"
+          , "abstract A\nabstract count\nb : A\n"
+          , "abstract A\nabstract count\nx : count\nb : A\n"
+          , "abstract A\nn : A\n[ (count\n    a : A where some a) = 1 ]\ncount\nb : A\n"
+          , "abstract A {\n  edge -> A\n}\nn : A\n[ some inverse(A.edge) ]\ncount\nb : A\n"
+          ]
+    forM_ [defaultClaferArgs, defaultClaferArgs{new_layout = True}, defaultClaferArgs{no_layout = True}] $ \args' ->
+      mapM_ (compiles args') declarations
+    forM_ [defaultClaferArgs, defaultClaferArgs{new_layout = True}] $ \args' ->
+      compiles args' "abstract A\nP\n  count\n  b : A\n"
+    -- Explicit layout also permits multiline expressions outside constraints.
+    compiles defaultClaferArgs{no_layout = True}
+      "A 2\nx -> integer = (count\n    a : A where some a)\n"
+    compiles defaultClaferArgs{no_layout = True}
+      "A 2\n<< maximize count\n    a : A where some a >>\n"
+
 {-
 A group cardinality whose lower bound the children cannot reach is an error.
 The children include the inherited ones, and the group cardinality may be
