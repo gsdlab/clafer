@@ -1,0 +1,26 @@
+open util/integer
+pred show {}
+
+
+abstract sig Node
+{ r_succ : lone succ }
+
+sig succ
+{ succ_ref : one Node }
+{ one @r_succ.this }
+
+one sig a extends Node
+{}
+
+one sig b extends Node
+{}
+
+one sig c extends Node
+{}
+
+fact { ((a.@r_succ).@succ_ref) = b }
+fact { ((b.@r_succ).@succ_ref) = c }
+fact { no c.@r_succ }
+fact { (a.(^((@r_succ).(@succ_ref)))) = (b + c) }
+fact { (c.(~((@r_succ).(@succ_ref)))) = b }
+fact { (a.((Node <: *((@r_succ).(@succ_ref)) :> Node))) = ((a + b) + c) }

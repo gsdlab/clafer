@@ -9,7 +9,7 @@ Use Java 21+ and the `claferc` and `clafersg` launchers with their companion jar
 
 ```sh
 claferc model.cfr                                        # produces model.als
-claferc -m clafer model.cfr                              # produces model.des.cfr (rich explicit syntax)
+claferc --meta-data -m clafer model.cfr                              # produces model.des.cfr (rich explicit syntax)
 claferc -m clafer --core --record-provenance model.cfr   # produces model.core.cfr (core explicit syntax)
 clafersg --file model.cfr --repl --prettify              # starts a solution generator using automatically selected backend (Alloy, Choco-solver, or Z3)
 clafersg --file model.cfr -v
@@ -34,7 +34,18 @@ See Backend Compatibility below for what each backend solves and the language fe
 
 Legacy workflows using the compiler `clafer` and instance generator `claferIG` implemented in Haskell remain available.
 The implementation in Java achieved [feature parity](https://github.com/gsdlab/clafer-java/issues/117).
-The constructs marked *(Java, 0.7.0)* below are only in the implementation in Java; the [table of language features](#language-features) gives the support of each backend and compiler.
+The [table of language features](#language-features) gives the support of each backend and compiler. Since 0.7.1, the Haskell compiler also accepts hexadecimal and binary integer literals, `inverse`, `closure`, `rclosure`, and integer `sum` and `count` with `where`.
+
+### Expanding models for the Haskell compiler
+
+`claferc` can expand indexed sequences and slices, compile-time `for` and `if`, parameterized abstract clafers, and quantifiers and sums over indices before `clafer` reads the model:
+
+```sh
+claferc --meta-data -m clafer model.cfr
+clafer -m alloy -m choco model.des.cfr
+```
+
+The expanded file starts with `//# OPTIONS --explicit`; keep that directive and its companion `model.des.cfr-scope` file. Choco-solver reads the scope file when solving the generated JavaScript; for Alloy, set the generated run command’s scopes to the exported bounds. The Haskell compiler accepts its integer filtered sums and relational operators, and `-m clafer` prints an explicit model again. The resulting model must fit the selected Haskell backend: expansion does not add support for bitvectors, filtered `product`, decimal or real filtered aggregates, or Z3-specific features. Use a `clafersg` version with the filtered-aggregate JavaScript API when solving Haskell-generated Choco output containing `where` aggregates.
 
 ## Predefined sets
 
@@ -270,6 +281,7 @@ abstract xor A : B -> C ++ D 1..* = CD
 ### Indexed sequences, loops and parameters
 
 *(Java, 0.7.0)* The compiler expands these constructs into ordinary clafers and constraints, so they work with all backends.
+To use these models with the Haskell compiler, [expand them with `claferc` first](#expanding-models-for-the-haskell-compiler).
 Sizes, indices and ranges are integer expressions known at compile time: literals, parameters, and the variables of `for`.
 See [Indexed Finite Sequences and Parameterized Abstractions](https://github.com/gsdlab/clafer-java/blob/main/frontend/INDEXED_SEQUENCES.md).
 
@@ -568,6 +580,7 @@ count <name> : <set expression> where <boolean expression>
 sum <name> in <from>..<to> | <numeric expression>
 ```
 
+The Haskell compiler supports integer `sum` and `count` with `where` since 0.7.1; filtered `product`, decimal, real and bitvector aggregates remain Java-only.
 Each instance counts once, also when several have the same value. Without any instance, `sum` and `count` are `0` and `product` is `1`.
 In a comparison or a larger expression, put the aggregate in parentheses.
 For example, the virtual machines of a host must fit into its memory, and there are at most two:
@@ -607,6 +620,8 @@ arithmetic conversion but once per reference occurrence in explicit aggregates.
 These are the accepted [integer-set conversion](https://github.com/gsdlab/clafer-semantics/blob/b87c1425494c22c3456b8ec80129531141d2b738/docs/behavioral-structure.md#integer-set-conversion)
 and [aggregate rules](https://github.com/gsdlab/clafer-semantics/blob/b87c1425494c22c3456b8ec80129531141d2b738/docs/behavioral-structure.md#aggregates-and-extrema),
 resolving the missing-value question in [#65](https://github.com/gsdlab/clafer/issues/65).
+
+Hexadecimal and binary literals also denote ordinary integers, without a bitvector type: `0xFF` is `255`, and `0b0000_1111` is `15`. Both compilers accept them; the Haskell compiler writes their decimal values in explicit models.
 
 ### Bitvectors
 
@@ -693,7 +708,7 @@ closure(<relation expression>)       // one or more steps
 rclosure(<relation expression>)      // zero or more steps
 ```
 
-`inverse`, `closure` and `rclosure` *(Java, 0.7.0)* work with all backends, and need `(` right after the name.
+`inverse`, `closure` and `rclosure` (Java since 0.7.0, Haskell since 0.7.1) work with all backends, and need `(` right after the name. Their explicit forms use `~`, `^`, and `*`, with named reference relations such as `this.(^succ.dref(succ))`.
 For example, no service may need itself, even indirectly, and `s.inverse(needs)` are the services that need `s`:
 
 ```
@@ -1147,7 +1162,7 @@ The last column says whether the Haskell compiler `clafer` supports it, and so C
 <td>0.7.0</td>
 <td>0.7.0</td>
 <td>0.7.0</td>
-<td>&nbsp;&nbsp;&nbsp;-</td>
+<td>via Java expansion</td>
 </tr>
 
 <tr>
@@ -1155,7 +1170,7 @@ The last column says whether the Haskell compiler `clafer` supports it, and so C
 <td>0.7.0</td>
 <td>0.7.0</td>
 <td>0.7.0</td>
-<td>&nbsp;&nbsp;&nbsp;-</td>
+<td>via Java expansion</td>
 </tr>
 
 <tr>
@@ -1163,7 +1178,7 @@ The last column says whether the Haskell compiler `clafer` supports it, and so C
 <td>0.7.0</td>
 <td>0.7.0</td>
 <td>0.7.0</td>
-<td>&nbsp;&nbsp;&nbsp;-</td>
+<td>via Java expansion</td>
 </tr>
 
 <tr>
@@ -1171,7 +1186,7 @@ The last column says whether the Haskell compiler `clafer` supports it, and so C
 <td>0.7.0</td>
 <td>0.7.0</td>
 <td>0.7.0</td>
-<td>&nbsp;&nbsp;&nbsp;-</td>
+<td>via Java expansion</td>
 </tr>
 
 <tr>
@@ -1179,7 +1194,7 @@ The last column says whether the Haskell compiler `clafer` supports it, and so C
 <td>0.7.0</td>
 <td>0.7.0</td>
 <td>0.7.0</td>
-<td>&nbsp;&nbsp;&nbsp;-</td>
+<td>0.7.1: sum and count</td>
 </tr>
 
 <tr>
@@ -1195,7 +1210,7 @@ The last column says whether the Haskell compiler `clafer` supports it, and so C
 <td>0.7.0</td>
 <td>0.7.0</td>
 <td>0.7.0</td>
-<td>&nbsp;&nbsp;&nbsp;-</td>
+<td>0.7.1</td>
 </tr>
 
 <tr>
@@ -1203,7 +1218,7 @@ The last column says whether the Haskell compiler `clafer` supports it, and so C
 <td>0.7.0</td>
 <td>0.7.0</td>
 <td>0.7.0</td>
-<td>&nbsp;&nbsp;&nbsp;-</td>
+<td>0.7.1: integers</td>
 </tr>
 
 <tr>

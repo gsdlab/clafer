@@ -1,0 +1,13 @@
+//# OPTIONS --explicit --core
+abstract 0..* Node 0..* {
+  0..* succ -> Node 0..1 {}
+}
+0..* a : Node 1..1 {}
+0..* b : Node 1..1 {}
+0..* c : Node 1..1 {}
+[a.succ.dref = b]
+[b.succ.dref = c]
+[no c.succ]
+[(a.(^((succ).(dref(succ))))) = (b ++ c)]
+[(c.(~((succ).(dref(succ))))) = b]
+[(a.(*((succ).(dref(succ))))) = ((a ++ b) ++ c)]

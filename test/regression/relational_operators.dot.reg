@@ -1,0 +1,14 @@
+digraph "relational_operators"
+{
+rankdir=BT;
+ranksep=0.3;
+nodesep=0.1;
+graph [fontname=Sans fontsize=11];
+node [shape=box color=lightgray fontname=Sans fontsize=11 margin="0.02,0.02" height=0.2 ];
+edge [fontname=Sans fontsize=11];
+"Node" [label="abstract Node" URL="#Node" tooltip="abstract Node&#10;  succ -&gt; Node ?&#10;"];
+"Node" -> "Node" [arrowhead=vee arrowsize=0.6 penwidth=0.5 constraint=true weight=10 color=transparent fontcolor=transparent label="succ"];
+"a" [label="a : Node" URL="#a" tooltip="a : Node&#10;"];
+"b" [label="b : Node" URL="#b" tooltip="b : Node&#10;"];
+"c" [label="c : Node" URL="#c" tooltip="c : Node&#10;"];
+}

@@ -249,6 +249,24 @@ resolveTPExp' p@PExp{_inPos, _exp = IClaferId{_sident = "dref"}} = do
           (t':_) -> return $ p `withType` t'
           [] -> throwError $ SemanticErr _inPos ("Cannot deref from type '" ++ str curPath'' ++ "'")
       Nothing -> throwError $ SemanticErr _inPos ("Cannot deref at the start of a path")
+-- Name resolution fixes relation endpoints; type checking still has to resolve the
+-- value expressions in restrictions (including Boolean shorthand and local bindings).
+resolveTPExp' p@PExp{_inPos, _iType = Just TMap{}, _exp = IFunExp op args} | isRelation p =
+  runListT $ runExceptT $ case args of
+    [_] | op `elem` ["childRelation", "drefRelation", "parentRelation"] -> return p
+    [l,r] | op `elem` [iDomain, iRange] -> do
+      let (setArg, relArg) = if op == iDomain then (l,r) else (r,l)
+      set' <- lift $ ListT $ local (\info -> info{iCurPath = Nothing}) $ resolveTPExp setArg
+      rel' <- lift $ ListT $ resolveTPExp relArg
+      uidMap <- lift $ lift $ asks iUIDIClaferMap
+      let TMap dom rng = typeOf rel'
+      overlap <- intersection uidMap (typeOf set') (if op == iDomain then dom else rng)
+      when (isTBoolean (typeOf set') || isRelation set' || isNothing overlap) $
+        throwError $ SemanticErr _inPos "Cannot restrict a relation with an incompatible set"
+      return p{_exp = IFunExp op (if op == iDomain then [set',rel'] else [rel',set'])}
+    _ -> do
+      args' <- mapM (lift . ListT . resolveTPExp) args
+      return p{_exp = IFunExp op args'}
 resolveTPExp' p@PExp{_inPos, _exp = IClaferId{_sident = "parent"}} = do
   uidIClaferMap' <- asks iUIDIClaferMap
   runListT $ runExceptT $ do
@@ -312,7 +330,12 @@ resolveTPExp' p@PExp{_inPos, _exp} =
                 arg2' <- liftError $ lift $ ListT $ resolveTPExp arg2
                 (case _iType arg2' of
                     Just (t'@TClafer{}) -> return (t', e{_exps = [arg1', arg2']})
-                    Just (TMap{_ta=t'}) -> return (t', e{_exps = [arg1', arg2']})
+                    Just (TMap{_so=s', _ta=t'}) -> do
+                      uidMap <- lift $ lift $ asks iUIDIClaferMap
+                      overlap <- intersection uidMap (typeOf arg1') s'
+                      unless (isJust overlap) $
+                        throwError $ SemanticErr _inPos "Cannot join a set with a relation of an incompatible domain"
+                      return (t', e{_exps = [arg1', arg2']})
                     _ -> fail $ "Function '.' cannot be performed on " ++ showType arg1' ++ "\n.\n " ++ showType arg2')
         let result = p{_iType = Just iType', _exp = exp'}
         return result -- Case 1: Use the sident
@@ -411,6 +434,8 @@ resolveTPExp' p@PExp{_inPos, _exp} =
       unions <- runListT $ runExceptT $ do
         arg1' <- lift $ ListT $ resolveTPExp arg1
         arg2' <- lift $ ListT $ resolveTPExp arg2
+        when (isRelation arg1' /= isRelation arg2') $
+          throwError $ SemanticErr _inPos "Cannot combine a binary relation with a set"
         let t1 = typeOf arg1'
         let t2 = typeOf arg2'
         return (t1 +++ t2, e{_exps = [arg1', arg2']})
@@ -437,6 +462,8 @@ resolveTPExp' p@PExp{_inPos, _exp} =
       arg2' <- lift $ ListT $ resolveTPExp arg2
       let t1 = typeOf arg1'
       let t2 = typeOf arg2'
+      when (isRelation arg1' /= isRelation arg2') $
+        throwError $ SemanticErr _inPos "Cannot combine a value set and a binary relation; join the relation with a set first"
       let testIntersect e1 e2 =
             do
               it <- intersection uidIClaferMap' e1 e2
@@ -493,6 +520,8 @@ resolveTPExp' p@PExp{_inPos, _exp} =
       arg1' <- lift $ ListT $ resolveTPExp arg1
       arg2' <- lift $ ListT $ resolveTPExp arg2
       arg3' <- lift $ ListT $ resolveTPExp arg3
+      when (isRelation arg2' /= isRelation arg3') $
+        throwError $ SemanticErr _inPos "Conditional branches must have the same arity"
       let t1 = typeOf arg1'
       let t2 = typeOf arg2'
       let t3 = typeOf arg3'
@@ -506,6 +535,19 @@ resolveTPExp' p@PExp{_inPos, _exp} =
         Nothing  -> throwError $ SemanticErr _inPos ("Function 'if/then/else' cannot be performed on \nif\n" ++ showType arg1' ++ "\nthen\n" ++ showType arg2' ++ "\nelse\n" ++ showType arg3')
 
       return (t, e{_exps = [arg1', arg2', arg3']})
+  resolveTExp (IDeclPExp ISum [d@IDecl{_decls = [n], _body = domain}] body') =
+    runListT $ runExceptT $ do
+      domain' <- lift $ ListT $ resolveTPExp domain
+      unless (case typeOf domain' of TClafer{} -> True; TUnion ts -> all isObject ts; _ -> False) $
+        throwError $ SemanticErr _inPos "A filtered aggregate domain must be a set of clafer instances"
+      localDecls [(n, typeOf domain')] $ do
+        body'' <- liftError $ lift $ ListT $ resolveTPExp body'
+        unless (typeOf body'' == TInteger) $
+          throwError $ SemanticErr _inPos "A filtered aggregate requires an integer body"
+        return (TInteger, IDeclPExp ISum [d{_body = domain'}] body'')
+    where
+      isObject TClafer{} = True
+      isObject _ = False
   -- some P, no P, one P
   -- P must not be TBoolean
   resolveTExp e@IDeclPExp{_oDecls=[], _bpexp} =

@@ -27,6 +27,11 @@ $u = [. \n]          -- universal: any Unicode character
 
 $white+ ;
 @rsyms { tok (\p s -> PT p (eitherResIdent (TV . share) s)) }
+0 [xX] [0-9a-fA-F] (\_ ? [0-9a-fA-F])* { tok (\p s -> PT p (T_PosInteger s)) }
+0 [bB] [01] (\_ ? [01])* { tok (\p s -> PT p (T_PosInteger s)) }
+0 [xXbB] $i* { tok (\p _ -> Err p) }
+\~ { tok (\p s -> PT p (TS s 115)) }
+\^ { tok (\p s -> PT p (TS s 116)) }
 $d + { tok (\p s -> PT p (eitherResIdent (T_PosInteger . share) s)) }
 $d + \. $d + e \- ? $d + { tok (\p s -> PT p (eitherResIdent (T_PosDouble . share) s)) }
 $d + \. $d + { tok (\p s -> PT p (eitherResIdent (T_PosReal . share) s)) }

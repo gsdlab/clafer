@@ -42,6 +42,7 @@ module Language.Clafer.Generator.Html
   ) where
 
 import Language.ClaferT
+import Language.Clafer.Front.PrintClafer (printTree)
 import Language.Clafer.Front.AbsClafer as AbsClafer
 import Language.Clafer.Front.LayoutResolver(revertLayout)
 import Language.Clafer.Intermediate.Tracing
@@ -453,6 +454,17 @@ printExp (ESub _ exp1 exp2)       indent irMap html comments = printOperand 17 e
 printExp (EMul _ exp1 exp2)       indent irMap html comments = printOperand 18 exp1 indent irMap html comments ++ " * " ++ printOperand 19 exp2 indent irMap html comments
 printExp (EDiv _ exp1 exp2)       indent irMap html comments = printOperand 18 exp1 indent irMap html comments ++ (if html then " &#47; " else " / ") ++ printOperand 19 exp2 indent irMap html comments
 printExp (ERem _ exp1 exp2)       indent irMap html comments = printOperand 18 exp1 indent irMap html comments ++ (if html then " &#37; " else " % ") ++ printOperand 19 exp2 indent irMap html comments
+printExp (EFilteredSum _ n d f b) indent irMap html comments =
+  "sum " ++ printTree n ++ " : " ++ pe d ++ " where " ++ pe f ++ " | " ++ pe b
+  where pe e = printExp e indent irMap html comments
+printExp (EFilteredCount _ n d f) indent irMap html comments =
+  "count " ++ printTree n ++ " : " ++ pe d ++ " where " ++ pe f
+  where pe e = printExp e indent irMap html comments
+printExp (EInverse _ e) indent irMap html comments = "inverse(" ++ printExp e indent irMap html comments ++ ")"
+printExp (EClosure _ e) indent irMap html comments = "closure(" ++ printExp e indent irMap html comments ++ ")"
+printExp (ERClosure _ e) indent irMap html comments = "rclosure(" ++ printExp e indent irMap html comments ++ ")"
+printExp (EDrefRelation _ e) indent irMap html comments = "dref(" ++ printExp e indent irMap html comments ++ ")"
+printExp (EParentRelation _ e) indent irMap html comments = "parent(" ++ printExp e indent irMap html comments ++ ")"
 printExp (ESum _ exp')            indent irMap html comments = while html "<span class=\"keyword\">" ++ "sum " ++ while html "</span>" ++ printOperand 21 exp' indent irMap html comments
 printExp (EProd _ exp')           indent irMap html comments = while html "<span class=\"keyword\">" ++ "product " ++ while html "</span>" ++ printOperand 21 exp' indent irMap html comments
 printExp (ECard _ exp')           indent irMap html comments = "# " ++ printOperand 21 exp' indent irMap html comments
@@ -540,6 +552,13 @@ expPrec exp' = case exp' of
   ERem{}                    -> 18
   EGMax{}                   -> 19
   EGMin{}                   -> 19
+  EFilteredSum{}            -> 16
+  EFilteredCount{}          -> 16
+  EInverse{} -> 27
+  EClosure{} -> 27
+  ERClosure{} -> 27
+  EDrefRelation{} -> 27
+  EParentRelation{} -> 27
   ESum{}                    -> 20
   EProd{}                   -> 20
   ECard{}                   -> 20

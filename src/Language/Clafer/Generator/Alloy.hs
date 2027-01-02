@@ -473,6 +473,13 @@ genPExp'    genEnv    resPath     (PExp iType' pid' pos exp') = case exp' of
     where
     sid' = (if istop then "" else '@' : genRelName "") ++ sid
     vsident = sid' ++  ".@"  ++ genRefName (if sid == "this" then head resPath else sid)
+  IFunExp "rclosure" [arg] | Just (TMap domain _) <- iType' ->
+    Concat (IrPExp pid') [CString "(", CString (objectNames domain), CString " <: *(",
+      genPExp' genEnv resPath arg, CString ") :> ", CString (objectNames domain), CString ")"]
+    where
+      objectNames (TClafer (u:_)) = u
+      objectNames (TUnion ts) = "(" ++ intercalate " + " (map objectNames ts) ++ ")"
+      objectNames _ = error "[bug] reflexive closure without an object type"
   IFunExp _ _ -> case exp'' of
     IFunExp _ _ -> genIFunExp pid' genEnv resPath exp''
     _ -> genPExp' genEnv resPath $ PExp iType' pid' pos exp''
@@ -503,6 +510,10 @@ transformExp    x@(IFunExp op' exps'@(e1:e2:_))
 transformExp x = x
 
 genIFunExp :: String -> GenEnv -> [String] -> IExp                  -> Concat
+genIFunExp _ _ _ (IFunExp op [PExp{_exp=IClaferId{_sident=u}}])
+  | op == "childRelation" = CString $ "@" ++ genRelName u
+  | op == "drefRelation" = CString $ "@" ++ genRefName u
+  | op == "parentRelation" = CString $ "~@" ++ genRelName u
 genIFunExp    pid'      genEnv    resPath     (IFunExp "min" [exp']) = Concat (IrPExp pid') $ (CString "min[") : (genPExp' genEnv resPath exp') : [CString "]"]
 genIFunExp    pid'      genEnv    resPath     (IFunExp "max" [exp']) = Concat (IrPExp pid') $ (CString "max[") : (genPExp' genEnv resPath exp') : [CString "]"]
 -- ignore navigation from the root
@@ -557,6 +568,9 @@ genOp    op'
   | op' == iDomain = [" <: "]
   | op' == iRange = [" :> "]
   | op' == iJoin = ["."]
+  | op' == "inverse" = ["~"]
+  | op' == "closure" = ["^"]
+  | op' == "rclosure" = ["*"]
   | op' == iIfThenElse = [" => ", " else "]
 genOp op' = error $ "[bug] Alloy.genOp: Unmatched operator: " ++ op'
 
@@ -622,6 +636,7 @@ genQuant    x       = case x of
   IOne  -> "one"
   ISome -> "some"
   IAll -> "all"
+  ISum -> "sum"
 
 
 genDecl :: GenEnv -> [String] -> IDecl -> Concat

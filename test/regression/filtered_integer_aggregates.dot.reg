@@ -1,0 +1,10 @@
+digraph "filtered_integer_aggregates"
+{
+rankdir=BT;
+ranksep=0.3;
+nodesep=0.1;
+graph [fontname=Sans fontsize=11];
+node [shape=box color=lightgray fontname=Sans fontsize=11 margin="0.02,0.02" height=0.2 ];
+edge [fontname=Sans fontsize=11];
+"A" [label="A 3" URL="#A" tooltip="A 3&#10;  n -&gt; integer = 2&#10;"];
+}

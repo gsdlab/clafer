@@ -105,7 +105,7 @@ lowerElement f (IEClafer c) = do
   elems' <- mapM (lowerElement f) (_elements c)
   return $ IEClafer c{_elements = elems'}
 lowerElement f (IEConstraint' h p o) = do
-  p' <- if hasLet p then f p else return p
+  p' <- if needsDefinedness p then f p else return p
   return $ IEConstraint' h p' o
 lowerElement _ e = return e
 
@@ -173,6 +173,7 @@ normalizeAgg at aggOp arg = case _exp arg of
     opP at (_iType at) binOp [go a, go b]
   IFunExp op' [c, t, e] | op' == iIfThenElse ->
     opP at (_iType at) iIfThenElse [c, go t, go e]
+  IDeclPExp ISum _ _ -> arg
   IInt _ -> arg
   IDecimal _ -> arg
   IDouble _ -> arg
@@ -256,13 +257,21 @@ renameDeclsStatic at (IDecl disj names dom : rest) env = do
 
 staticDefined :: PExp -> Map.Map String PExp -> Bool -> LetM PExp
 staticDefined p@PExp{_exp = e} env strict
-  | not strict && not (hasLet p) = return (truthP p)
+  | not strict && not (needsDefinedness p) = return (truthP p)
   | otherwise = case e of
       ILet n val body' -> do
         dVal <- staticDefined val env True
         v <- staticValue val env
         dBody <- staticDefined body' (Map.insert n v env) strict
         return $ andP p dVal dBody
+      IDeclPExp ISum ds PExp{_exp = IFunExp "ifthenelse" [predicate, body', _]} -> do
+        dsDefined <- mapM (\d -> staticDefined (_body d) env True) ds
+        (ds', inner) <- renameDeclsStatic p ds env
+        fDefined <- staticDefined predicate inner True
+        bDefined <- staticDefined body' inner True
+        f <- staticValue predicate inner
+        let selected = boolP p iImpl [f, bDefined]
+        return $ foldl (andP p) (quantP p IAll ds' (andP p fDefined selected)) dsDefined
       IDeclPExp _ ds@(_:_) body' -> staticDefinedQuant p ds body' env strict
       IDeclPExp _ [] body' -> staticDefined body' env strict
       IFunExp op' args -> do
@@ -435,12 +444,20 @@ lowerConstraintTemporal uidMap scopes p = do
 
   defined :: PExp -> Map.Map String Binding -> Bool -> LetM PExp
   defined q@PExp{_exp = e} env strict
-    | not strict && not (hasLet q) = return (truthP q)
+    | not strict && not (needsDefinedness q) = return (truthP q)
     | otherwise = case e of
         ILet n val body' -> do
           dVal <- defined val env True
           dBody <- bind q n val body' env (\inner -> defined body' inner strict)
           return $ andP q dVal dBody
+        IDeclPExp ISum ds PExp{_exp = IFunExp "ifthenelse" [predicate, body', _]} -> do
+          dsDefined <- mapM (\d -> defined (_body d) env True) ds
+          (ds', inner) <- lowerDecls q ds env
+          fDefined <- defined predicate inner True
+          bDefined <- defined body' inner True
+          f <- value predicate inner
+          let selected = boolP q iImpl [f, bDefined]
+          return $ foldl (andP q) (quantP q IAll ds' (andP q fDefined selected)) dsDefined
         IDeclPExp _ ds@(_:_) body' -> definedQuant q ds body' env strict
         IDeclPExp _ [] body' -> defined body' env strict
         IFunExp op' args -> do

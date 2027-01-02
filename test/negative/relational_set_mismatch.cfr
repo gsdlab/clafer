@@ -1,0 +1,4 @@
+abstract Node
+  edge -> Node ?
+A : Node
+[ A in closure(Node.edge) ]

@@ -1,0 +1,6 @@
+A 3
+  n -> integer = 2
+[ sum a : A where a.n > 0 | a.n = 6 ]
+[ (count a : A where a.n > 0) = 3 ]
+[ sum a : A where 1 = 0 | 1 / 0 = 0 ]
+[ sum a : (A ++ A) where a.n > 0 | a.n = 6 ]

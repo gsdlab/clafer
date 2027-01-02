@@ -30,12 +30,14 @@ import Control.Monad.Trans.Maybe
 import Control.Monad.State
 import Data.Maybe
 import Data.Function
+import qualified Data.Map as Map
 import Data.List
 import Prelude
 
 import Language.ClaferT
 import Language.Clafer.Common
 import Language.Clafer.Intermediate.Intclafer
+import qualified Language.Clafer.Intermediate.TypeSystem as Types
 
 -- | this environment is created for each clafer
 data SEnv
@@ -153,6 +155,8 @@ resolvePExp :: SEnv -> PExp                          -> Resolve PExp
 resolvePExp    env     pexp@PExp{_exp=x} = case x of
   -- only local declarations change the environment
   IDeclPExp quant' decls' pexp2 -> do
+    when (quant' == ISum && any (`elem` (specialNames ++ primitiveTypes ++ [baseClafer])) (concatMap _decls decls')) $
+      throwError $ SemanticErr (_inPos pexp) "Reserved comprehension variable name"
     let (decls'', env') = runState (runExceptT $ (mapM (ExceptT . processDecl) decls')) env
     exp' <- IDeclPExp quant' <$> decls'' <*> resolvePExp env' pexp2
     return pexp{_exp=exp'}
@@ -163,6 +167,7 @@ resolvePExp    env     pexp@PExp{_exp=x} = case x of
     body'' <- resolvePExp env' body'
     return pexp{_exp = ILet n val' body''}
 
+  IFunExp op _ | op `elem` relationOps -> fst <$> resolveRelation env [] [] pexp
   IFunExp "." _ -> fst <$> resolveNav env pexp True
   IFunExp op' exps' -> do
                          exp' <- IFunExp op' <$> mapM (resolvePExp env) exps'
@@ -252,6 +257,9 @@ resolveNav    env     pexp0@PExp{_inPos=pos', _exp=x} isFirst =
         PExp{_exp=IClaferId{_sident="parent"}} | Just c <- listToMaybe path1, isRootChild c, isSingleInstance pexp1' ->
           return (pexp0{_exp=rootIExp}, [])
         _ -> return (pexp0{_exp=IFunExp iJoin [pexp1', pexp2']}, path2)
+    IFunExp op _ | op `elem` relationOps -> do
+      (rel, path) <- resolveRelation env (if isFirst then [] else resPath env) [] pexp0
+      return (rel, path)
     -- a navigation from an intersection or a difference of sets, e.g., (this ** g.f2).parent,
     -- which ResolverRoot writes for a split constraint (#112) and an explicit model keeps: the
     -- set is in the right operand of `**` and in the left of `--`, whose path the navigation
@@ -557,3 +565,178 @@ isNamespaceConflict x         = error $ "isNamespaceConflict must be given a lis
 
 filterPaths :: String -> [(IClafer, [IClafer])] -> [(IClafer, [IClafer])]
 filterPaths x = filter ((==) x._ident.fst)
+
+
+relationOps :: [String]
+relationOps = ["inverse", "closure", "rclosure", "drefRelation", "parentRelation"]
+
+-- | Resolve a binary relation independently of a value navigation. The two hints are the
+-- objects at the ends of an enclosing join (swapped by inverse). Leaf nodes keep the owning
+-- clafer explicitly, including an inherited reference's declaring owner.
+resolveRelation :: SEnv -> [IClafer] -> [IClafer] -> PExp -> Resolve (PExp, [IClafer])
+resolveRelation env domHint rngHint expression = do
+  rel <- go domHint rngHint True expression
+  return (rel, pathOf $ range rel)
+  where
+  uidMap = uidClaferMap $ genv env
+  err p message = throwError $ SemanticErr (_inPos p) message
+  typeOf c = Types.getTClafer c
+  source p = case _iType p of Just (TMap s _) -> s; _ -> error "relation source"
+  range p = case _iType p of Just (TMap _ t) -> t; _ -> error "relation range"
+  pathOf t = mapMaybe (findIClafer uidMap) $ take 1 $ Types.unionType t
+  typed p s t e = p{_iType = Just (TMap s t), _exp = e}
+  node p op c s t = typed p s t (IFunExp op [p{_iType = Just (typeOf c), _exp = IClaferId "" (_uid c) True (GlobalBind $ _uid c)}])
+  object t = case t of
+    TClafer hs -> not (null hs) && all (`notElem` [rootIdent, baseClafer, noClaferIdent]) hs
+    TUnion ts -> not (null ts) && all object ts
+    _ -> False
+  compatible a b = isJust (join (Types.intersection uidMap a b :: Maybe (Maybe IType)))
+  common p a b =
+    let types = mapMaybe (findIClafer uidMap) (Types.unionType a ++ Types.unionType b)
+        supers c = map _uid $ findHierarchy getSuper uidMap c
+        candidates = case types of c:cs -> [u | u <- supers c, all (elem u . supers) cs, u `notElem` [rootIdent,baseClafer]]; _ -> []
+    in case candidates of
+      u:_ | object a && object b, Just c <- findIClafer uidMap u -> return $ typeOf c
+      _ -> err p "A relation requires compatible object domain and range types"
+  owner c = listToMaybe [h | h <- findHierarchy getSuper uidMap c, isJust (_reference h)]
+  target c = case owner c of
+    Just o -> case getReference o of
+      [] -> Nothing
+      us -> Types.fromUnionType us
+    _ -> Nothing
+  instances p c = foldl1 (\l r -> p{_iType = _iType r, _exp = IFunExp iJoin [l,r]})
+    [p{_iType = Just (typeOf a), _exp = IClaferId "" (_uid a) (isTopLevel a) (GlobalBind $ _uid a)}
+    | a <- reverse $ ancestors c]
+  ancestors c = c : case findIClafer uidMap (_parentUID c) of
+    Just par | not (isTopLevel c), _uid par /= rootIdent -> ancestors par
+    _ -> []
+  restrict p c rel = typed p (typeOf c) (range rel) (IFunExp iDomain [instances p c, rel])
+  dref p c = case (owner c, target c) of
+    (Just o, Just t) | object t -> do
+      let rel = node p "drefRelation" o (typeOf o) t
+      return $ if _uid c == _uid o then rel else restrict p c rel
+    _ -> err p "A relational reference must point to clafers, not primitive values"
+  parent p c
+    | _isAbstract c = do
+      let nested = [sub | sub <- allCs, not (_isAbstract sub),
+                    _parentUID sub `notElem` [rootIdent, baseClafer],
+                    _uid c `elem` map _uid (findHierarchy getSuper uidMap sub)]
+      rels <- mapM (parent p) nested
+      let combine a b = do
+            s <- common p (source a) (source b)
+            t <- common p (range a) (range b)
+            return $ typed p s t (IFunExp iUnion [a,b])
+      case rels of
+        [] -> err p "This abstract clafer has no nested concrete subclafers with a parent relation"
+        r:rs -> foldM combine r rs
+    | otherwise = case findIClafer uidMap (_parentUID c) of
+      Just par | _uid par `notElem` [rootIdent, baseClafer] -> return $ node p "parentRelation" c (typeOf c) (typeOf par)
+      _ -> err p "A top-level clafer has no parent relation"
+  child p implicitRef c = case findIClafer uidMap (_parentUID c) of
+    Just par | _uid par `notElem` [rootIdent, baseClafer] -> do
+      let containment = node p "childRelation" c (typeOf par) (typeOf c)
+      if implicitRef && isJust (owner c)
+        then do
+          ref <- dref p c
+          return $ typed p (source containment) (range ref) (IFunExp "." [containment, ref])
+        else return containment
+    _ -> err p "A relation operand must be a nested clafer or a qualified reference"
+  allCs = Map.elems uidMap
+  matches name c = _ident c == name || _uid c == name
+  children c name = [ch | h <- findHierarchy getSuper uidMap c, ch <- toClafers (_elements h), matches name ch]
+  unique p cs = case nubBy ((==) `on` _uid) cs of
+    [c] -> return c
+    [] -> err p "Cannot resolve the clafer of this relation"
+    _ -> err p "Ambiguous relation name; qualify it with its owning clafer"
+  matchesHint _ [] = True
+  matchesHint t (c:_) = compatible t (typeOf c) || maybe False (compatible t) (target c)
+  endpointMatches dh rh c =
+    maybe False (\par -> matchesHint (typeOf par) dh) (findIClafer uidMap (_parentUID c)) &&
+    matchesHint (fromMaybe (typeOf c) (target c)) rh
+  named p dh rh name | name `elem` (specialNames ++ primitiveTypes) =
+    err p "A local value or special name is not a binary relation"
+  named p dh rh name =
+    let direct = concatMap (`children` name) (take 1 dh)
+        referenced = concatMap (`children` name) (concatMap (maybe [] pathOf . target) (take 1 dh))
+        lexical = [cs | c <- resPath env, let cs = filter (endpointMatches dh rh) (children c name), not (null cs)]
+        global = [c | c <- allCs, matches name c, _uid c `notElem` [rootIdent, baseClafer]]
+        hinted = filter (endpointMatches dh rh) global
+    in unique p $ if not (null direct) then direct else if not (null referenced) then referenced else case lexical of
+         cs:_ -> cs
+         _ -> if null hinted then global else hinted
+  qualified p = case _exp p of
+    IClaferId _ name _ _ -> named p [] [] name
+    IFunExp "." [l,PExp{_exp=IClaferId{_sident=name}}] -> do
+      c <- qualified l
+      unique p $ children c name
+    _ -> err p "Expected a clafer name in a qualified relation"
+  pureQualified p = case _exp p of
+    IClaferId{} -> return True
+    IFunExp "." [l,_] -> do
+      c <- qualified l
+      pureLeft <- pureQualified l
+      return $ pureLeft && isNothing (owner c)
+    _ -> return False
+  go dh rh implicitRef p = case _exp p of
+    IFunExp "inverse" [arg] -> do
+      a <- go rh dh implicitRef arg
+      return $ typed p (range a) (source a) (IFunExp "inverse" [a])
+    IFunExp op [arg] | op `elem` ["closure", "rclosure"] -> do
+      a <- go dh rh implicitRef arg
+      t <- common p (source a) (range a)
+      return $ typed p t t (IFunExp op [a])
+    IFunExp op [arg] | op `elem` ["drefRelation", "parentRelation"] -> do
+      c <- qualified arg
+      (if op == "drefRelation" then dref else parent) p c
+    IFunExp op [l,r] | op `elem` [iUnion,iIntersection,iDifference] -> do
+      a <- go dh rh implicitRef l
+      b <- go dh rh implicitRef r
+      s <- common p (source a) (source b)
+      t <- common p (range a) (range b)
+      when (op /= iUnion && not (compatible (source a) (source b) && compatible (range a) (range b))) $
+        err p "Relation intersection and difference require overlapping endpoint types"
+      return $ typed p (if op == iDifference then source a else s) (if op == iDifference then range a else t) (IFunExp op [a,b])
+    IFunExp op [l,r] | op `elem` [iDomain,iRange] -> do
+      let (setArg, relArg) = if op == iDomain then (l,r) else (r,l)
+      set' <- resolvePExp env setArg
+      rel <- go dh rh implicitRef relArg
+      return $ typed p (source rel) (range rel) (IFunExp op (if op == iDomain then [set',rel] else [rel,set']))
+    IFunExp "." [l,r@PExp{_exp=IFunExp "drefRelation" [_]}] -> do
+      a <- go dh [] False l
+      b <- go (pathOf $ range a) rh True r
+      unless (compatible (range a) (source b)) $ err p "Cannot compose relations with incompatible endpoint types"
+      return $ typed p (source a) (range b) (IFunExp "." [a,b])
+    IFunExp "." [l,PExp{_exp=IClaferId{_sident=name}}] | name `elem` ["dref","parent"] -> do
+      c <- qualified l
+      (if name == "dref" then dref else parent) p c
+    IFunExp "." [l,r] -> do
+      -- A type-qualified child is a relation of that type, e.g., Node.succ.
+      qualifiedChild <- case _exp r of
+        IClaferId{_sident=name} -> (do
+          c <- qualified l
+          let topSingle = case _exp l of IClaferId{} -> _parentUID c `elem` [rootIdent, baseClafer]; _ -> False
+          pureNested <- case _exp l of
+            IFunExp "." _ -> pureQualified l
+            _ -> return False
+          unless (topSingle || (pureNested && maybe True ((/= _uid c) . _uid) (listToMaybe dh))) $
+            err p "A nested path is relation composition"
+          ch <- unique r (children c name)
+          rel <- child p implicitRef ch
+          return $ Just $ if _uid c == _parentUID ch then rel else restrict p c rel
+          ) `catchError` const (return Nothing)
+        _ -> return Nothing
+      case qualifiedChild of
+        Just rel -> return rel
+        Nothing -> do
+          a <- go dh [] implicitRef l
+          b <- go (pathOf $ range a) rh implicitRef r
+          unless (compatible (range a) (source b)) $ err p "Cannot compose relations with incompatible endpoint types"
+          return $ typed p (source a) (range b) (IFunExp "." [a,b])
+    IClaferId{_sident="dref"} -> case dh ++ rh ++ maybeToList (context env) of
+      c:_ -> dref p c
+      _ -> err p "Qualify the reference relation as Clafer.dref"
+    IClaferId{_sident="parent"} -> case dh ++ maybeToList (context env) of
+      c:_ -> parent p c
+      _ -> err p "Qualify the parent relation as Child.parent"
+    IClaferId{_sident=name} -> named p dh rh name >>= child p implicitRef
+    _ -> err p "Expected a binary relation"

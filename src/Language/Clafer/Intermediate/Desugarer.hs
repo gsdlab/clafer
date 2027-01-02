@@ -528,6 +528,15 @@ desugarExp' x = let x' =  translateTmpPatterns x in case x' of
   EDiv _ exp0 exp'  -> dop iDiv [exp0, exp']
   ERem _ exp0 exp'  -> dop iRem [exp0, exp']
   ECard _ exp'   -> dop iCSet [exp']
+  EFilteredSum s n domain predicate value ->
+    IDeclPExp ISum [IDecl False [desugarLocId n] (desugarExp domain)]
+      (pExpDefPid s (IFunExp iIfThenElse [desugarPath (desugarExp predicate), desugarExp value, pExpDefPid s (IInt 0)]))
+  EFilteredCount s n domain predicate -> desugarExp' (EFilteredSum s n domain predicate (EInt s (PosInteger ((0,0), "1"))))
+  EInverse _ exp' -> dop "inverse" [exp']
+  EClosure _ exp' -> dop "closure" [exp']
+  ERClosure _ exp' -> dop "rclosure" [exp']
+  EDrefRelation _ exp' -> dop "drefRelation" [exp']
+  EParentRelation _ exp' -> dop "parentRelation" [exp']
   ESum _ exp' -> dop iSumSet [exp']
   EProd _ exp' -> dop iProdSet [exp']
   EMinExp _ exp'    -> dop iMin [exp']
@@ -581,6 +590,8 @@ sugarExp x = sugarExp' $ _exp x
 
 sugarExp' :: IExp -> Exp
 sugarExp' x = case x of
+  IDeclPExp ISum [IDecl _ [n] domain] PExp{_exp = IFunExp "ifthenelse" [predicate, value, _]} ->
+    EFilteredSum noSpan (sugarLocId n) (sugarExp domain) (sugarExp predicate) (sugarExp value)
   IDeclPExp quant' [] pexp -> EQuantExp noSpan (sugarQuant quant') (sugarExp pexp)
   IDeclPExp IAll [decl@(IDecl True _ _)] pexp ->
     EDeclAllDisj noSpan (sugarDecl decl) (sugarExp pexp)
@@ -599,6 +610,12 @@ sugarExp' x = case x of
   IDecimal n -> EReal noSpan $ PosReal ((0, 0), n)
   IReal n -> EReal noSpan $ PosReal ((0, 0), showFFloat Nothing n "")
   IStr str -> EStr noSpan $ PosString ((0, 0), str)
+  IFunExp "childRelation" [a] -> sugarExp a
+  IFunExp "inverse" [a] -> EInverse noSpan (sugarExp a)
+  IFunExp "closure" [a] -> EClosure noSpan (sugarExp a)
+  IFunExp "rclosure" [a] -> ERClosure noSpan (sugarExp a)
+  IFunExp "drefRelation" [a] -> EDrefRelation noSpan (sugarExp a)
+  IFunExp "parentRelation" [a] -> EParentRelation noSpan (sugarExp a)
   IFunExp op' [a] | op' == iPresence -> sugarExp' $ _exp a
   IFunExp op' exps' | op' `elem` richTemporalOps -> sugarRich op' (map sugarExp exps')
   IFunExp op' exps' ->

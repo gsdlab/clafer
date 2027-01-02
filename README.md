@@ -53,6 +53,8 @@ the instance generator and multi-objective optimizer `clafersg` with the backend
 * Multi-Objective [Visualizer and Explorer](https://github.com/gsdlab/ClaferMooVisualizer), and
 * Clafer Wiki ([ClaferWiki](https://github.com/gsdlab/claferwiki)).
 
+Indexed sequences, compile-time loops and conditionals, and parameterized clafers can be expanded by `claferc` before this compiler reads them. See [expanding models for the Haskell compiler](doc/CheatSheet.md#expanding-models-for-the-haskell-compiler).
+
 ## Contributors
 
 * [Michał Antkiewicz](https://uwaterloo.ca/wise-lab/profiles/michal-antkiewicz), Main developer.

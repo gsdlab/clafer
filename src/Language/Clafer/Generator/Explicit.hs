@@ -172,6 +172,8 @@ exExp (CEmpty _) = "noclafer"
 exExp (CJoin e c) = exOperand e ++ "." ++ c
 exExp (CJoinRef e) = exOperand e ++ ".dref"
 exExp (CJoinParent e) = exOperand e ++ ".parent"
+exExp (CQuant ISum [CDecl _ [n] domain] (CFun "ifThenElse" [predicate, value, CInt 0])) =
+    "sum " ++ n ++ " : " ++ exOperand domain ++ " where " ++ exOperand predicate ++ " | " ++ exOperand value
 -- a quantifier over a set as written, e.g., some x
 exExp (CQuant q [] set) = exQuant q ++ " " ++ exOperand set
 exExp (CQuant q decls' body') = exQuant q ++ " " ++ intercalate ", " (map exDecl decls') ++ " | " ++ exExp1 body'
@@ -185,6 +187,15 @@ exExp (CFun f args')
     | Just (kind, scope) <- patternOf f = exPattern kind scope args'
     | f `elem` transitionOps = exTransition f args'
 exExp (CFun f args') = case (f, args') of
+    ("childRelation", [CGlobal u]) -> u
+    ("drefRelation", [CGlobal u]) -> "dref(" ++ u ++ ")"
+    ("parentRelation", [CGlobal u]) -> "parent(" ++ u ++ ")"
+    ("inverse", [a]) -> "~" ++ exOperand a
+    ("transitiveClosure", [a]) -> "^" ++ exOperand a
+    ("transitiveReflexiveClosure", [a]) -> "*" ++ exOperand a
+    ("Asts.domainRestriction", [a,b]) -> exOperand a ++ " <: " ++ exOperand b
+    ("Asts.rangeRestriction", [a,b]) -> exOperand a ++ " :> " ++ exOperand b
+    ("join", [a,b]) -> exOperand a ++ "." ++ exOperand b
     ("not", [a])       -> "!" ++ exOperand a
     -- -1 is a constant, so the negation of a number is -(1)
     ("minus", [a])     -> "-" ++ (if isConstantExp a then "(" ++ exExp a ++ ")" else exOperand a)

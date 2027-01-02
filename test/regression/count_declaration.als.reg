@@ -1,0 +1,13 @@
+open util/integer
+pred show {}
+
+
+abstract sig A
+{}
+
+one sig count
+{}
+
+one sig b extends A
+{}
+

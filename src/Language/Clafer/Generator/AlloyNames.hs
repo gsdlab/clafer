@@ -36,7 +36,7 @@ module Language.Clafer.Generator.AlloyNames
   , alloyReserved
   ) where
 
-import           Control.Lens (over)
+import           Control.Lens (over, toListOf)
 import           Control.Lens.Plated
 import           Data.Char (isDigit)
 import           Data.Data.Lens
@@ -75,17 +75,27 @@ derived u = [u, "r_" ++ u, u ++ "_ref", "alive_" ++ u, "p_" ++ u]
 -- | Writes the clafers of a module with their Alloy names: their UIDs, their parents, the
 --   clafers in the expressions and in the types.
 toAlloyNames :: Map.Map UID String -> IModule -> IModule
-toAlloyNames names imodule
-  | Map.null names = imodule
-  | otherwise = over biplate renameType $ transformOn biplate renameExp $ transformOn biplate renameClafer imodule
+toAlloyNames names imodule = over biplate renameType $ over biplate renameDecl $
+  transformOn biplate renameExp $ transformOn biplate renameClafer imodule
   where
     r u = Map.findWithDefault u u names
+    -- Locals can contain apostrophes or use names reserved only by Alloy. Allocate
+    -- safe names separately from global UIDs and preserve lexical shadowing.
+    locals = nub $ concatMap _decls (toListOf biplate imodule :: [IDecl]) ++
+             [ n | ILet n _ _ <- universeOn biplate imodule :: [IExp] ]
+    used = Set.fromList $ locals ++ concatMap (derived . r . _uid) (universeOn biplate imodule :: [IClafer])
+    unsafe n = '\'' `elem` n || n `Set.member` alloyReserved
+    candidates = [ "local_" ++ show i | i <- [1 :: Int ..], ("local_" ++ show i) `Set.notMember` used ]
+    localNames = Map.fromList $ zip (filter unsafe locals) candidates
+    localName n = Map.findWithDefault n n localNames
+    renameDecl d = d{_decls = map localName (_decls d)}
     renameClafer c = c{_uid = r (_uid c), _parentUID = r (_parentUID c)}
     renameExp e@IClaferId{_sident = s, _binding = b} = case b of
-      LocalBind _    -> e
-      CapturedBind _ -> e
+      LocalBind n    -> e{_sident = localName s, _binding = LocalBind (localName n)}
+      CapturedBind n -> e{_sident = localName s, _binding = CapturedBind (localName n)}
       GlobalBind u   -> e{_sident = r s, _binding = GlobalBind (r u)}
       NoBind         -> e{_sident = r s}
+    renameExp (ILet n v b) = ILet (localName n) v b
     renameExp e = e
     renameType (TClafer hi') = TClafer (map r hi')
     renameType (TMap so' ta') = TMap (renameType so') (renameType ta')

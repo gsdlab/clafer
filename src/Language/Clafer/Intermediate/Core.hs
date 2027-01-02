@@ -321,7 +321,7 @@ signedAnchors ctx = go
 
 guardedAnchor :: UID -> Bool -> PExp -> PExp -> PExp -> State (Set.Set String, Int) PExp
 guardedAnchor ctx s q g a
-  | hasLet a = do
+  | needsDefinedness a = do
       v <- freshGuard
       let dom = guardDomain ctx q g
           quant' = if s then IAll else ISome

@@ -105,7 +105,7 @@ lowerElements sem taken = concatMap lowerElement
     -- rather than @some xs => ...@ so that strict @let@ RHS definedness stays guarded by the
     -- existence of @xs@ both directly and after exporting/recompiling the explicit core.
     guardedEq
-      | hasLet eq = presenceGuard taken x eq
+      | needsDefinedness eq = presenceGuard taken x eq
       | otherwise = bool iImpl [ PExp (Just TBoolean) (_pid eq) (_inPos eq) $ IDeclPExp ISome [] $ initializedClafer eq, eq ]
     bool op' = PExp (Just TBoolean) (_pid eq) (_inPos eq) . IFunExp op'
   asConstraint _ e = error $ "[bug] Initializers.asConstraint: not an initializer: " ++ show e
@@ -164,7 +164,7 @@ appearing taken x eq@PExp{_exp = IFunExp op' [lhs, value]} =
   cond = bool $ IFunExp iNot [bool $ IFunExp iPrevious [bool $ IFunExp iIn [c, xs]]]
   bodyEq = eq{_exp = IFunExp op' [ownRef lhs, value]}
   guardedBody
-    | hasLet value =
+    | needsDefinedness value =
         let g = fromMaybe "guard" $ find (`notElem` (v : taken)) [ "guard_" ++ show k | k <- [1 :: Int ..] ]
             noClafer = PExp (Just $ TClafer [noClaferIdent]) "" pos' $ IClaferId "" noClaferIdent True (GlobalBind noClaferIdent)
             dom = PExp (_iType xs) "" pos' $ IFunExp iIfThenElse [cond, c, noClafer]

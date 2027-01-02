@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gsdlab/clafer-java
-          ref: feeb224b371fcd199b1791c174dae1e0bed1418b # 0.7.0
+          ref: bf87dd4a435f9124b26b9614a46110974367b82a # filtered aggregate JavaScript API (clafer-java #402)
           path: .ci-clafer-java
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0

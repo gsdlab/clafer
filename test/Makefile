@@ -73,6 +73,7 @@ generateAlloyJSHTMLDot:
 	@bash check-let-capture.sh $(JOBS) ../clafer -s
 	@# Relational absence, scalar conversion and explicit aggregate identities (#65, #148).
 	@python3 check-missing-values.py $(JOBS) ../clafer -s
+	@python3 check-language-070.py $(JOBS) ../clafer -s
 
 diffRegressions:
 	@echo "======================================================="
