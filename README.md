@@ -149,9 +149,9 @@ On Windows
 #### Important: branches must correspond
 
 All related projects are following the *simultaneous release model*.
-Releases are tagged with the same version number in the repositories of all the tools, and the branch `master`
+Releases are tagged with the same version number in the repositories of all the tools, and the branch `main`
 contains the latest release and the changes made since.
-When building the tools, check out the same release tag in all the repositories, or `master` in all of them.
+When building the tools, check out the same release tag in all the repositories, or `main` in all of them.
 The releases are guaranteed to work well together.
 
 #### Building
@@ -438,10 +438,10 @@ Here is some information about the development of the Clafer compiler.
 
 ## Branching
 
-The branch `master` contains the latest release and the changes made since.
-For any work, branch off from `master` and create a pull request back into `master` after the work is completed.
+The branch `main` contains the latest release and the changes made since.
+For any work, branch off from `main` and create a pull request back into `main` after the work is completed.
 We do testing and code review before merging.
-We tag `master` with the version number of each release.
+We tag `main` with the version number of each release.
 
 ## Building
 
@@ -478,8 +478,8 @@ Review them with `git diff test/regression`, commit them (or restore the ones th
 
 We do test-driven development in the following way:
 
-1. create a test case Clafer model in either `test/positive` or `test/negative` depending on whether a test case should compile successfully or return an error. For example, see a positive test case [test/positive/redefinition.cfr](https://github.com/gsdlab/clafer/blob/master/test/positive/redefinition.cfr).
-2. produce the intended compiler output automatically if possible and manually fix the output. Save the intended output as a regression test case. For example, see [test/regression/redefinition.als.reg](https://github.com/gsdlab/clafer/blob/master/test/regression/redefinition.als.reg).
+1. create a test case Clafer model in either `test/positive` or `test/negative` depending on whether a test case should compile successfully or return an error. For example, see a positive test case [test/positive/redefinition.cfr](https://github.com/gsdlab/clafer/blob/main/test/positive/redefinition.cfr).
+2. produce the intended compiler output automatically if possible and manually fix the output. Save the intended output as a regression test case. For example, see [test/regression/redefinition.als.reg](https://github.com/gsdlab/clafer/blob/main/test/regression/redefinition.als.reg).
 3. implement the feature to reproduce the intended output: compiler the test case and execute
 
 ```

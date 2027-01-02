@@ -265,7 +265,7 @@ It has two parts:
 
 ## Sources
 
-- clafer's [CHANGES.md](../CHANGES.md), versions 0.5.3–0.5.7, and chocosolver's [CHANGES.md](https://github.com/gsdlab/clafer-java/blob/master/CHANGES.md).
+- clafer's [CHANGES.md](../CHANGES.md), versions 0.5.3–0.5.7, and chocosolver's [CHANGES.md](https://github.com/gsdlab/clafer-java/blob/main/CHANGES.md).
 - clafer's [CheatSheet](CheatSheet.md), which describes the current rules.
 - clafer-semantics: [proved-properties.md](https://github.com/gsdlab/clafer-semantics/blob/main/docs/proved-properties.md), [sosym-errata.md](https://github.com/gsdlab/clafer-semantics/blob/main/docs/sosym-errata.md), [sources.md](https://github.com/gsdlab/clafer-semantics/blob/main/docs/sources.md) (current child-default policy), [group-compilation.md](https://github.com/gsdlab/clafer-semantics/blob/main/docs/group-compilation.md), [resolved-ir-comparison.md](https://github.com/gsdlab/clafer-semantics/blob/main/docs/resolved-ir-comparison.md) (decisions D1–D8), and [gsdlab/clafer-semantics#115](https://github.com/gsdlab/clafer-semantics/issues/115), the report of the fixes in 0.5.4.
 - clafer-compiler-lean: [lessons.md](https://github.com/gsdlab/clafer-compiler-lean/blob/main/docs/lessons.md), and [gsdlab/clafer-compiler-lean#68](https://github.com/gsdlab/clafer-compiler-lean/pull/68) (S9).
