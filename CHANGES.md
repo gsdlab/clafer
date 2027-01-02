@@ -1,4 +1,4 @@
-##### Clafer, Unreleased
+##### Clafer Version 0.7.1, Unreleased
 
 * Cheat sheet: the language of 0.7.0, which was missing: indexed sequences, `for` and `if`, parameterized abstract clafers, aggregates with `where`, `inverse`, `closure` and `rclosure`, bitvectors, and proofs with k-induction. Also `let`, `min`, `max`, string concatenation, and the default integer range of Choco-solver.
 

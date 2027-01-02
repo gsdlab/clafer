@@ -3,7 +3,7 @@
 
 # Clafer, the language
 
-##### v0.7.0
+##### v0.7.1
 
 [Clafer](http://clafer.org) is a general-purpose lightweight structural and behavioral modeling language developed by
 [GSD Lab](http://gsd.uwaterloo.ca/), [University of Waterloo](http://uwaterloo.ca), and
@@ -119,7 +119,7 @@ Clafer is not part of Stackage snapshots, so give its version; its dependencies 
 This release is tested with the snapshot `lts-25.3`:
 
 1. [Install `stack`](https://docs.haskellstack.org/en/stable/install_and_upgrade/)
-2. `stack install clafer-0.7.0 --resolver lts-25.3`
+2. `stack install clafer-0.7.1 --resolver lts-25.3`
 
 The executable is copied to `~/.local/bin`.
 
@@ -185,7 +185,7 @@ The releases are guaranteed to work well together.
 (As printed by `clafer --help`)
 
 ```
-Clafer v0.7.0.2026-12-31
+Clafer v0.7.1.2027-01-01
 
 clafer [OPTIONS] [FILE]
 
