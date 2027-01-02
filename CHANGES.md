@@ -1,5 +1,7 @@
 ##### Clafer Version 0.7.1, Unreleased
 
+* GHC 9.8.4 is also supported: Hackage builds the package with it.
+
 * Cheat sheet: the language of 0.7.0, which was missing: indexed sequences, `for` and `if`, parameterized abstract clafers, aggregates with `where`, `inverse`, `closure` and `rclosure`, bitvectors, and proofs with k-induction. Also `let`, `min`, `max`, string concatenation, and the default integer range of Choco-solver.
 
 * The solver is called by its project name, [Choco-solver](https://choco-solver.org/), instead of "Choco", in the documentation, `--help` and messages. Names in the syntax and on the command line, such as `-m choco` and `[choco| ... |]`, are unchanged.
