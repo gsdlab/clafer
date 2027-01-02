@@ -1,0 +1,3 @@
+A
+  value -> integer
+[ some A.inverse(value) ]

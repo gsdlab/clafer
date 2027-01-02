@@ -67,7 +67,8 @@ jsVar = ('$' :)
 -- | The variable of a local of a quantifier: $_ and its name, e.g., $_x for x, apart from the
 --   clafers' variables (a name starts with a letter).
 jsLocalVar :: String -> String
-jsLocalVar = ("$_" ++)
+-- Apostrophes are legal in Clafer locals; '$' is not, so this encoding is injective.
+jsLocalVar = ("$_" ++) . map (\c -> if c == '\'' then '$' else c)
 
 -- | The clafers, then their supers, then their references, and then the constraints.
 --   chocosolver checks a reference which refines an inherited one, e.g., @E1 : Edge -> N2@
@@ -179,10 +180,16 @@ jsExp (CEmpty c) = "constant(" ++ jsVar c ++ ")"
 jsExp (CJoin e c) = "join(" ++ jsExp e ++ ", " ++ jsVar c ++ ")"
 jsExp (CJoinRef e) = "joinRef(" ++ jsExp e ++ ")"
 jsExp (CJoinParent e) = "joinParent(" ++ jsExp e ++ ")"
+jsExp (CFun op [CGlobal u]) | Just f <- lookup op [("childRelation","relation"),("drefRelation","ref"),("parentRelation","parent")] =
+    f ++ "(" ++ jsVar u ++ ")"
 jsExp (CFun "sumRaw" [a]) = "sum(" ++ jsExp a ++ ")"
 jsExp (CFun "productRaw" [a]) = "product(" ++ jsExp a ++ ")"
 jsExp (CFun f args') = f ++ "(" ++ intercalate ", " (map jsExp args') ++ ")"
 jsExp (CLet _ _ _) = error "[bug] Choco-solver: unlowered CLet"
+jsExp (CQuant ISum [CDecl _ [n] domain] (CFun "ifThenElse" [predicate, value, CInt 0])) =
+    "(function(" ++ jsLocalVar n ++ ", $__domain) { return filteredSum(" ++ jsLocalVar n ++ ", $__domain, "
+    ++ jsExp predicate ++ ", " ++ jsExp value
+    ++ "); })(local(" ++ jsString n ++ "), " ++ jsExp domain ++ ")"
 jsExp (CQuant q [] body') = jsQuant q ++ "(" ++ jsExp body' ++ ")"
 jsExp (CQuant q decls' body') =
     jsQuant q ++ "([" ++ intercalate ", " (map jsDecl decls') ++ "], " ++ jsExp body' ++ ")"
@@ -221,6 +228,7 @@ lowerChocoObjective e
 
 hasCLet :: CExp -> Bool
 hasCLet (CLet _ _ _) = True
+hasCLet (CQuant ISum _ _) = True
 hasCLet (CJoin e _) = hasCLet e
 hasCLet (CJoinRef e) = hasCLet e
 hasCLet (CJoinParent e) = hasCLet e
@@ -255,6 +263,7 @@ normalizeChocoAgg aggOp binOp neutral arg = case arg of
     CJoinRef (CEmpty _)                    -> CInt neutral
     CJoinRef inner                         -> CFun aggOp [inner]
     CEmpty _                               -> CInt neutral
+    CQuant ISum _ _                       -> arg
     CInt _                                 -> arg
     CDecimal _                             -> arg
     CDouble _                              -> arg
@@ -307,7 +316,9 @@ lowerCDecls used env (CDecl disj locs dom : rest) =
             | Set.member loc freeInEnv =
                 let loc' = freshCName u loc
                 in (acc ++ [loc'], Set.insert loc' u, Map.insert loc (CName loc') m)
-            | otherwise = (acc ++ [loc], u, Map.delete loc m)
+            -- Keep active binders in the environment too: a nested quantifier must
+            -- not assign to the JavaScript local of an enclosing aggregate or quantifier.
+            | otherwise = (acc ++ [loc], u, Map.insert loc (CName loc) m)
         (rest', used2, env2) = lowerCDecls used1 env1 rest
     in (CDecl disj locs' dom' : rest', used2, env2)
 
@@ -321,6 +332,16 @@ chocoDefined used env strict e
                 v = chocoValue used env val
                 dBody = chocoDefined used (Map.insert n v env) strict body'
             in combineAnd [dVal, dBody]
+        CQuant ISum ds (CFun "ifThenElse" [predicate, body', CInt 0]) ->
+            let (ds', used', inner) = lowerCDecls used env ds
+                f = chocoValue used' inner predicate
+                truth = CFun "equal" [CInt 0, CInt 0]
+                guardFold selection obligation = (\d -> CFun "equal"
+                    [CQuant ISum ds' (CFun "ifThenElse" [selection,
+                        CFun "ifThenElse" [d, CInt 0, CInt 1], CInt 0]), CInt 0]) <$> obligation
+            in combineAnd ([chocoDefined used env True dom | CDecl _ _ dom <- ds] ++
+                [guardFold truth (chocoDefined used' inner True predicate),
+                 guardFold f (chocoDefined used' inner True body')])
         CQuant _ ds@(_:_) body' -> chocoDefinedQuant used env strict ds body'
         CQuant _ [] body' -> chocoDefined used env strict body'
         CFun op' args ->
@@ -345,7 +366,7 @@ chocoDefinedQuant used env strict (CDecl disj locs dom : rest) body' =
             | Set.member loc freeInEnv =
                 let loc' = freshCName u loc
                 in (acc ++ [loc'], Set.insert loc' u, Map.insert loc (CName loc') m)
-            | otherwise = (acc ++ [loc], u, Map.delete loc m)
+            | otherwise = (acc ++ [loc], u, Map.insert loc (CName loc) m)
         dRest = chocoDefinedQuant used' env' strict rest body'
         wrapped = (\dr -> CQuant IAll [CDecl disj locs' vDom] dr) <$> dRest
     in combineAnd [dDom, wrapped]

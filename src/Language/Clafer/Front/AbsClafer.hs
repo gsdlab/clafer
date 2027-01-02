@@ -314,6 +314,13 @@ data Exp
     | ERem Span Exp Exp
     | EGMax Span Exp
     | EGMin Span Exp
+    | EFilteredSum Span LocId Exp Exp Exp
+    | EFilteredCount Span LocId Exp Exp
+    | EInverse Span Exp
+    | EClosure Span Exp
+    | ERClosure Span Exp
+    | EDrefRelation Span Exp
+    | EParentRelation Span Exp
     | ESum Span Exp
     | EProd Span Exp
     | ECard Span Exp
@@ -386,6 +393,13 @@ instance Spannable Exp where
     getSpan (ERem s _ _ ) = s
     getSpan (EGMax s _ ) = s
     getSpan (EGMin s _ ) = s
+    getSpan (EFilteredSum s _ _ _ _ ) = s
+    getSpan (EFilteredCount s _ _ _ ) = s
+    getSpan (EInverse s _ ) = s
+    getSpan (EClosure s _ ) = s
+    getSpan (ERClosure s _ ) = s
+    getSpan (EDrefRelation s _ ) = s
+    getSpan (EParentRelation s _ ) = s
     getSpan (ESum s _ ) = s
     getSpan (EProd s _ ) = s
     getSpan (ECard s _ ) = s

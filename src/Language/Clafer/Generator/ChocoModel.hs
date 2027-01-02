@@ -347,8 +347,8 @@ chocoModel (imodule@IModule{_mDecls}, genv') scopes (minInt, maxInt) decimalDigi
         CJoinParent $ genConstraintPExp e1
     genConstraintExp (IFunExp "." [e1, PExp{_exp = IClaferId{_sident}}]) =
         CJoin (genConstraintPExp e1) _sident
-    genConstraintExp (IFunExp "." [_, _]) =
-        error "Did not rewrite all joins to left joins."
+    genConstraintExp (IFunExp "." [l, r]) =
+        CFun "join" [genConstraintPExp l, genConstraintPExp r]
     genConstraintExp (IFunExp "-" [arg]) =
         CFun "minus" [genConstraintPExp arg]
     genConstraintExp (IFunExp "-" [arg1, arg2]) =
@@ -389,6 +389,11 @@ chocoModel (imodule@IModule{_mDecls}, genv') scopes (minInt, maxInt) decimalDigi
     genConstraintExp (IDecimal val) = CDecimal $ genDecimal val
     genConstraintExp (IReal _) = error "no real numbers allowed"
 
+    mapFunc op | op `elem` ["childRelation", "drefRelation", "parentRelation", "inverse"] = op
+    mapFunc "<:" = "Asts.domainRestriction"
+    mapFunc ":>" = "Asts.rangeRestriction"
+    mapFunc "closure" = "transitiveClosure"
+    mapFunc "rclosure" = "transitiveReflexiveClosure"
     mapFunc "!" = "not"
     mapFunc "#" = "card"
     mapFunc "min" = "minimum"

@@ -1,0 +1,19 @@
+scope({$Node:3, $succ:3});
+defaultScope(1);
+stringLength(16);
+
+$Node = Abstract("Node");
+$succ = $Node.addChild("succ").withCard(0, 1);
+$a = Clafer("a").withCard(1, 1);
+$b = Clafer("b").withCard(1, 1);
+$c = Clafer("c").withCard(1, 1);
+$a.extending($Node);
+$b.extending($Node);
+$c.extending($Node);
+$succ.refToUnique($Node);
+Constraint(equal(joinRef(join(global($a), $succ)), global($b)));
+Constraint(equal(joinRef(join(global($b), $succ)), global($c)));
+Constraint(none(join(global($c), $succ)));
+Constraint(equal(join(global($a), transitiveClosure(join(relation($succ), ref($succ)))), union(global($b), global($c))));
+Constraint(equal(join(global($c), inverse(join(relation($succ), ref($succ)))), global($b)));
+Constraint(equal(join(global($a), transitiveReflexiveClosure(join(relation($succ), ref($succ)))), union(union(global($a), global($b)), global($c))));

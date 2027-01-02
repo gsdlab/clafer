@@ -1,0 +1,4 @@
+abstract N
+  n -> N ?
+a : N
+[ some (if some a then closure(n) else a) ]

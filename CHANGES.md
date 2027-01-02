@@ -1,5 +1,7 @@
 ##### Clafer Version 0.7.1, Unreleased
 
+* Accept hexadecimal and binary integer literals, relational inverse and closures, and integer `sum` and `count` with `where`, including the Java compiler's explicit forms. Filtered sums count each instance once and yield zero for an empty selection. Document the route through Java expansion for indexed sequences, loops and parameters ([#156](https://github.com/gsdlab/clafer/issues/156)).
+
 * GHC 9.8.4 is also supported: Hackage builds the package with it.
 
 * Cheat sheet: the language of 0.7.0, which was missing: indexed sequences, `for` and `if`, parameterized abstract clafers, aggregates with `where`, `inverse`, `closure` and `rclosure`, bitvectors, and proofs with k-induction. Also `let`, `min`, `max`, string concatenation, and the default integer range of Choco-solver.

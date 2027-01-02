@@ -231,6 +231,13 @@ traverseExp x =
     ERem _ e1 e2 -> traverseExp e1 ++ traverseExp e2
     EGMax _ e -> traverseExp e
     EGMin _ e -> traverseExp e
+    EFilteredSum _ _ d f b -> concatMap traverseExp [d,f,b]
+    EFilteredCount _ _ d f -> traverseExp d ++ traverseExp f
+    EInverse _ e -> traverseExp e
+    EClosure _ e -> traverseExp e
+    ERClosure _ e -> traverseExp e
+    EDrefRelation _ e -> traverseExp e
+    EParentRelation _ e -> traverseExp e
     ESum _ e -> traverseExp e
     EProd _ e -> traverseExp e
     ECard _ e -> traverseExp e

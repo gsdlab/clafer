@@ -1,0 +1,5 @@
+//# OPTIONS --explicit
+0..* value -> int 1..1 = 7 {}
+[value.dref = 7]
+[-5 = -5]
+[(3 + 1) = 4]

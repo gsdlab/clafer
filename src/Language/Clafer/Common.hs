@@ -47,7 +47,10 @@ mkIdent :: String -> PosIdent
 mkIdent str = PosIdent ((0, 0), str)
 
 mkInteger :: Read a => PosInteger -> a
-mkInteger (PosInteger (_, n)) = read n
+mkInteger (PosInteger (_, n)) = read $ case n of
+  '0':base:digits | base `elem` "xXbB" -> show $ foldl' (\v c -> v * radix + toInteger (digitToInt c)) 0 (filter (/= '_') digits)
+    where radix = if base `elem` "xX" then 16 else 2
+  _ -> n
 
 -- | Returns only [] or [_]
 getSuper :: IClafer -> [String]

@@ -124,6 +124,11 @@ EGte.           Exp15  ::= Exp15 ">=" Exp16 ;
 ENeq.           Exp15  ::= Exp15 "!=" Exp16 ;
 EIn.            Exp15  ::= Exp15 "in" Exp16 ;
 ENin.           Exp15  ::= Exp15 "not" "in" Exp16 ;
+-- count, where, inverse, closure, rclosure, dref and parent are contextual names.
+-- ParClafer.y recognizes Where as a PosIdent whose text must be "where" and
+-- contextualTokens recognizes the operators only with their introducer.
+EFilteredSum.   Exp16 ::= "sum" LocId ":" Exp21 "where" Exp1 "|" Exp16 ;
+EFilteredCount. Exp16 ::= "count" LocId ":" Exp21 "where" Exp1 ;
 EQuantExp.      Exp16  ::= Quant Exp20 ;
 EAdd.           Exp17  ::= Exp17  "+" Exp18 ;
 ESub.           Exp17  ::= Exp17  "-" Exp18 ;
@@ -144,6 +149,11 @@ EDifference.    Exp24 ::= Exp24 "--" Exp25 ;
 EIntersection.  Exp25 ::= Exp25 "**"  Exp26 ;
 EIntersectionDeprecated.  Exp26 ::= Exp26 "&"  Exp27 ;
 EJoin.          Exp26 ::= Exp26 "."  Exp27 ;
+EInverse. Exp27 ::= "inverse" "(" Exp ")" ;
+EClosure. Exp27 ::= "closure" "(" Exp ")" ;
+ERClosure. Exp27 ::= "rclosure" "(" Exp ")" ;
+EDrefRelation. Exp27 ::= "dref" "(" Exp ")" ;
+EParentRelation. Exp27 ::= "parent" "(" Exp ")" ;
 ClaferId.       Exp27 ::= Name ;
 EInt.           Exp27 ::= PosInteger ;
 EDouble.        Exp27 ::= PosDouble ;
@@ -193,7 +203,7 @@ separator  nonempty ModId       "\\" ;
 
 coercions Exp 27 ;
 
-position token PosInteger (digit+) ;
+position token PosInteger (digit+ | ('0' ["xX"] ["0123456789abcdefABCDEF"] ('_'? ["0123456789abcdefABCDEF"])* ) | ('0' ["bB"] ["01"] ('_'? ["01"])*)) ;
 position token PosDouble (digit+ '.' digit+ 'e' '-'? digit+) ;
 position token PosReal (digit+ '.' digit+) ;
 position token PosString '"' ((char - ["\"\\"]) | ('\\' ["\"\\nt"]))* '"' ;

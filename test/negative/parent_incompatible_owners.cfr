@@ -1,0 +1,6 @@
+abstract Child
+P
+  c : Child
+Q
+  d : Child
+[ P.inverse(Child.parent) = P.c ]

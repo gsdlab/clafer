@@ -1,0 +1,11 @@
+abstract Node
+  succ -> Node ?
+a : Node
+b : Node
+c : Node
+[ a.succ = b ]
+[ b.succ = c ]
+[ no c.succ ]
+[ a.closure(succ) = b ++ c ]
+[ c.inverse(succ) = b ]
+[ a.rclosure(succ) = a ++ b ++ c ]

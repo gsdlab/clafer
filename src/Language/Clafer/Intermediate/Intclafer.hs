@@ -366,6 +366,7 @@ data IQuant
   | ILone  -- ^ less than one
   | IOne   -- ^ exactly one
   | ISome  -- ^ at least one (i.e., exists)
+  | ISum   -- ^ integer sum over distinct instances (the body includes the filter)
   | IAll   -- ^ for all
   deriving (Eq,Ord,Show,Data,Generic,ToJSON)
 
@@ -522,3 +523,24 @@ data ObjectivesAndAttributes
     { _qualities :: [String]
     , _attributes :: [String]
     } deriving (Eq,Ord,Show,Data,Generic,ToJSON)
+
+-- | Evaluated bindings and filtered aggregates have definedness obligations independent
+-- of their Boolean context. In particular, negation cannot hide division by zero.
+needsDefinedness :: PExp -> Bool
+needsDefinedness PExp{_exp = e} = case e of
+  ILet{} -> True
+  IDeclPExp ISum _ _ -> True
+  IDeclPExp _ ds b -> any (needsDefinedness . _body) ds || needsDefinedness b
+  IFunExp _ args -> any needsDefinedness args
+  _ -> False
+
+-- | True for binary relations, as opposed to a value navigation whose inferred type may
+-- also carry a reference map. A dereferenced integer remains a value, not a relation.
+isRelation :: PExp -> Bool
+isRelation PExp{_exp = IFunExp op args} = case (op, args) of
+  (_, _) | op `elem` ["inverse", "closure", "rclosure", "childRelation", "drefRelation", "parentRelation"] -> True
+  ("<:", [_,r]) -> isRelation r
+  (":>", [l,_]) -> isRelation l
+  (_, [l,r]) | op `elem` [".", "++", "**", "--"] -> isRelation l && isRelation r
+  _ -> False
+isRelation _ = False

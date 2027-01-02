@@ -1,0 +1,11 @@
+open util/integer
+pred show {}
+
+
+one sig value
+{ value_ref : one Int }
+
+fact { (some value) => ((value.@value_ref) = 7) }
+fact { (value.@value_ref) = 7 }
+fact { (-1.mul[5]) = (-1.mul[5]) }
+fact { (3.plus[1]) = 4 }

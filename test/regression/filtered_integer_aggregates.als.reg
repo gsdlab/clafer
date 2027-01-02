@@ -1,0 +1,17 @@
+open util/integer
+pred show {}
+
+
+fact { 3 <= #A and #A <= 3 }
+sig A
+{ r_n : one n }
+{ (some this.@r_n) => (((this.@r_n).@n_ref) = 2) }
+
+sig n
+{ n_ref : one Int }
+{ one @r_n.this }
+
+fact { (all  a : A | (((a.@r_n).@n_ref) > 0) => (0 = 0)) && ((sum  a : A | ((((a.@r_n).@n_ref) > 0) => ((a.@r_n).@n_ref) else 0)) = 6) }
+fact { (all  a : A | (((a.@r_n).@n_ref) > 0) => (0 = 0)) && ((sum  a : A | ((((a.@r_n).@n_ref) > 0) => 1 else 0)) = 3) }
+fact { (all  a : A | (1 = 0) => (0 = 1)) && ((sum  a : A | ((1 = 0) => (1.div[0]) else 0)) = 0) }
+fact { (all  a : A + A | (((a.@r_n).@n_ref) > 0) => (0 = 0)) && ((sum  a : A + A | ((((a.@r_n).@n_ref) > 0) => ((a.@r_n).@n_ref) else 0)) = 6) }

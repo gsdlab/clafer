@@ -121,6 +121,14 @@ import Language.Clafer.Front.ErrM
   'triggered' { PT _ (TS _ 106) }
   'each' { PT _ (TS _ 107) }
   'together' { PT _ (TS _ 108) }
+  'inverse' { PT _ (TS _ 109) }
+  'closure' { PT _ (TS _ 110) }
+  'rclosure' { PT _ (TS _ 111) }
+  'dref' { PT _ (TS _ 112) }
+  'parent' { PT _ (TS _ 113) }
+  'count' { PT _ (TS _ 114) }
+  '~' { PT _ (TS _ 115) }
+  '^' { PT _ (TS _ 116) }
   '{' { PT _ (TS _ 97) }
   '|' { PT _ (TS _ 98) }
   '||' { PT _ (TS _ 99) }
@@ -291,8 +299,12 @@ Exp15 : Exp15 '<' Exp16 { Language.Clafer.Front.AbsClafer.ELt ((mkCatSpan $1) >-
       | Exp15 'in' Exp16 { Language.Clafer.Front.AbsClafer.EIn ((mkCatSpan $1) >- (mkTokenSpan $2) >- (mkCatSpan $3)) $1 $3 }
       | Exp15 'not' 'in' Exp16 { Language.Clafer.Front.AbsClafer.ENin ((mkCatSpan $1) >- (mkTokenSpan $2) >- (mkTokenSpan $3) >- (mkCatSpan $4)) $1 $4 }
       | Exp16 {  $1 }
+Where :: { PosIdent }
+Where : PosIdent {% case $1 of PosIdent (_, "where") -> returnM $1; _ -> Bad (case getSpan $1 of Span p _ -> p) "Expected 'where' after the aggregate domain" }
 Exp16 :: { Exp }
-Exp16 : Quant Exp20 { Language.Clafer.Front.AbsClafer.EQuantExp ((mkCatSpan $1) >- (mkCatSpan $2)) $1 $2 }
+Exp16 : 'sum' LocId ':' Exp21 Where Exp1 '|' Exp16 { EFilteredSum (mkTokenSpan $1 >- getSpan $8) $2 $4 $6 $8 }
+      | 'count' LocId ':' Exp21 Where Exp1 { EFilteredCount (mkTokenSpan $1 >- getSpan $6) $2 $4 $6 }
+      | Quant Exp20 { Language.Clafer.Front.AbsClafer.EQuantExp ((mkCatSpan $1) >- (mkCatSpan $2)) $1 $2 }
       | Exp17 {  $1 }
 Exp17 :: { Exp }
 Exp17 : Exp17 '+' Exp18 { Language.Clafer.Front.AbsClafer.EAdd ((mkCatSpan $1) >- (mkTokenSpan $2) >- (mkCatSpan $3)) $1 $3 }
@@ -334,7 +346,15 @@ Exp26 : Exp26 '&' Exp27 { Language.Clafer.Front.AbsClafer.EIntersectionDeprecate
       | Exp26 '.' Exp27 { Language.Clafer.Front.AbsClafer.EJoin ((mkCatSpan $1) >- (mkTokenSpan $2) >- (mkCatSpan $3)) $1 $3 }
       | Exp27 {  $1 }
 Exp27 :: { Exp }
-Exp27 : Name { Language.Clafer.Front.AbsClafer.ClaferId ((mkCatSpan $1)) $1 }
+Exp27 : 'inverse' '(' Exp ')' { EInverse (mkTokenSpan $1 >- mkTokenSpan $4) $3 }
+      | 'closure' '(' Exp ')' { EClosure (mkTokenSpan $1 >- mkTokenSpan $4) $3 }
+      | 'rclosure' '(' Exp ')' { ERClosure (mkTokenSpan $1 >- mkTokenSpan $4) $3 }
+      | 'dref' '(' Exp ')' { EDrefRelation (mkTokenSpan $1 >- mkTokenSpan $4) $3 }
+      | 'parent' '(' Exp ')' { EParentRelation (mkTokenSpan $1 >- mkTokenSpan $4) $3 }
+      | '~' Exp26 { EInverse (mkTokenSpan $1 >- getSpan $2) $2 }
+      | '^' Exp26 { EClosure (mkTokenSpan $1 >- getSpan $2) $2 }
+      | '*' Exp26 { ERClosure (mkTokenSpan $1 >- getSpan $2) $2 }
+      | Name { Language.Clafer.Front.AbsClafer.ClaferId ((mkCatSpan $1)) $1 }
       | PosInteger { Language.Clafer.Front.AbsClafer.EInt ((mkCatSpan $1)) $1 }
       | PosDouble { Language.Clafer.Front.AbsClafer.EDouble ((mkCatSpan $1)) $1 }
       | PosReal { Language.Clafer.Front.AbsClafer.EReal ((mkCatSpan $1)) $1 }
@@ -427,7 +447,16 @@ happyError ts' =
     Err _ : _ -> " due to lexer error"
     _ -> " before " ++ unwords [ prToken t | t@(PT _ _) <- take 4 ts ]
 
-myLexer = tokens
+myLexer = contextualTokens . tokens
+
+contextualTokens :: [Token] -> [Token]
+contextualTokens (PT p@(Pn off _ _) (T_PosIdent name) : next@(PT (Pn nextOff _ _) (TS "(" _)) : rest)
+  | nextOff == off + length name, Just code <- lookup name [("inverse",109),("closure",110),("rclosure",111),("dref",112),("parent",113)] =
+      PT p (TS name code) : next : contextualTokens rest
+contextualTokens (PT p (T_PosIdent "count") : n@(PT _ (T_PosIdent _)) : colon@(PT _ (TS ":" _)) : rest) =
+    PT p (TS "count" 114) : n : colon : contextualTokens rest
+contextualTokens (t : ts) = t : contextualTokens ts
+contextualTokens [] = []
 
 gp x@(PT (Pn _ l c) _) = Span (Pos (toInteger l) (toInteger c)) (Pos (toInteger l) (toInteger c + toInteger (length $ prToken x)))
 pp (PT (Pn _ l c) _ :_) = Pos (toInteger l) (toInteger c)

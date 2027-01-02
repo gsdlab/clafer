@@ -1,0 +1,12 @@
+scope({$A:3, $n:3});
+defaultScope(1);
+stringLength(16);
+
+$A = Clafer("A").withCard(3, 3);
+$n = $A.addChild("n").withCard(1, 1);
+$n.refToUnique(Int);
+$A.addConstraint(implies(some(join($this(), $n)), equal(joinRef(join($this(), $n)), constant(2))));
+Constraint(equal((function($_a, $__domain) { return filteredSum($_a, $__domain, greaterThan(joinRef(join($_a, $n)), constant(0)), joinRef(join($_a, $n))); })(local("a"), global($A)), constant(6)));
+Constraint(equal((function($_a, $__domain) { return filteredSum($_a, $__domain, greaterThan(joinRef(join($_a, $n)), constant(0)), constant(1)); })(local("a"), global($A)), constant(3)));
+Constraint(and(equal((function($_a, $__domain) { return filteredSum($_a, $__domain, equal(constant(1), constant(0)), ifThenElse(equal(constant(0), constant(1)), constant(0), constant(1))); })(local("a"), global($A)), constant(0)), equal((function($_a, $__domain) { return filteredSum($_a, $__domain, equal(constant(1), constant(0)), div(constant(1), constant(0))); })(local("a"), global($A)), constant(0))));
+Constraint(equal((function($_a, $__domain) { return filteredSum($_a, $__domain, greaterThan(joinRef(join($_a, $n)), constant(0)), joinRef(join($_a, $n))); })(local("a"), union(global($A), global($A))), constant(6)));

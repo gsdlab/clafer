@@ -1,0 +1,4 @@
+A
+  edge -> B
+B
+[ some A.closure(edge) ]
