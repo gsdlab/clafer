@@ -6,7 +6,7 @@
 ##### v0.7.1
 
 [Clafer](http://clafer.org) is a general-purpose lightweight structural and behavioral modeling language developed by
-[GSD Lab](http://gsd.uwaterloo.ca/), [University of Waterloo](http://uwaterloo.ca), and
+[GSD Lab](https://gsd.uwaterloo.ca/), [University of Waterloo](https://uwaterloo.ca/), and
 [MODELS](http://www.itu.dk/research/models/) group at [IT University of Copenhagen](http://www.itu.dk/).
 Clafer can be used for modeling of static hierarchical structures and for modeling the change of the structures over time (behavior). Clafer allows for naturally expressing variability in both the structure and behavior.
 The main goal of Clafer is to make modeling more accessible to a wider range of users and domains.
@@ -57,11 +57,11 @@ the instance generator and multi-objective optimizer `clafersg` with the backend
 
 * [Michał Antkiewicz](https://uwaterloo.ca/wise-lab/profiles/michal-antkiewicz), Main developer.
 * [Kacper Bąk](https://kacper.me/), Original developer.
-* [Jimmy Liang](https://github.com/JLiangWaterloo), Developer.
+* [Jimmy Liang](https://gsd.uwaterloo.ca/jliang.html), Developer.
 * Chris Walker, co-op student May-Aug 2012. HTML and GraphViz generators.
 * Luke Michael Brown, co-op student May-Aug 2013. Many improvements.
 * Paulius Juodisius, [customized BNFC generator](https://github.com/juodaspaulius/bnfc) and layout resolver.
-* [Rafael Olaechea](https://github.com/rolaechea), Multi-Objective Optimization extensions.
+* [Rafael Olaechea](https://gsd.uwaterloo.ca/rolaechea.html), Multi-Objective Optimization extensions.
 
 ## Getting the Clafer compiler
 
