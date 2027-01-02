@@ -1,6 +1,6 @@
 # Clafer Cheat Sheet
 
-The cheat sheet is based on the [grammar](https://github.com/gsdlab/clafer/blob/master/src/clafer.cf) and the [generated syntax documentation](https://github.com/gsdlab/clafer/raw/master/doc/clafer.pdf).
+The cheat sheet is based on the [grammar](https://github.com/gsdlab/clafer/blob/main/src/clafer.cf) and the [generated syntax documentation](https://github.com/gsdlab/clafer/raw/main/doc/clafer.pdf).
 The cheat sheet additionally provides commentary and type information, while sacrificing formality of the grammar.
 
 ## Compile and solve (implementation in Java)
@@ -271,7 +271,7 @@ abstract xor A : B -> C ++ D 1..* = CD
 
 *(Java, 0.7.0)* The compiler expands these constructs into ordinary clafers and constraints, so they work with all backends.
 Sizes, indices and ranges are integer expressions known at compile time: literals, parameters, and the variables of `for`.
-See [Indexed Finite Sequences and Parameterized Abstractions](https://github.com/gsdlab/clafer-java/blob/master/frontend/INDEXED_SEQUENCES.md).
+See [Indexed Finite Sequences and Parameterized Abstractions](https://github.com/gsdlab/clafer-java/blob/main/frontend/INDEXED_SEQUENCES.md).
 
 An indexed sequence has a fixed number of elements, with indices from `0`.
 Its elements have the group cardinality, super, reference, multiplicity, initializer and children of the declaration:
@@ -583,7 +583,7 @@ abstract VM
 ```
 
 Integers work with all backends, and decimals, reals and bitvectors with Z3.
-See [Filtered Aggregates](https://github.com/gsdlab/clafer-java/blob/master/docs/language-and-backends.md#filtered-aggregates) and [Compile-time index folds](https://github.com/gsdlab/clafer-java/blob/master/docs/static-index-folds.md).
+See [Filtered Aggregates](https://github.com/gsdlab/clafer-java/blob/main/docs/language-and-backends.md#filtered-aggregates) and [Compile-time index folds](https://github.com/gsdlab/clafer-java/blob/main/docs/static-index-folds.md).
 
 An integer collection used in arithmetic is converted to the sum of its distinct
 values. An absent optional integer therefore contributes `0`, including in
@@ -702,7 +702,7 @@ abstract Service
     [ this not in this.closure(needs) ]
 ```
 
-See [Relational Inverse and Transitive Closure](https://github.com/gsdlab/clafer-java/blob/master/docs/language-and-backends.md#relational-inverse-and-transitive-closure).
+See [Relational Inverse and Transitive Closure](https://github.com/gsdlab/clafer-java/blob/main/docs/language-and-backends.md#relational-inverse-and-transitive-closure).
 
 ### Identifiers
 
@@ -900,7 +900,7 @@ assert [ machine.idle && no coin => X machine.idle ]
 
 With Z3, `clafersg --backend z3 -v --z3-k-induction --file model.cfr` can also prove an assertion for all infinite traces, within the scopes *(Java, 0.7.0)*.
 The result can also be a counterexample, or inconclusive.
-See the [Z3 backend guide](https://github.com/gsdlab/clafer-java/blob/master/z3/README.md).
+See the [Z3 backend guide](https://github.com/gsdlab/clafer-java/blob/main/z3/README.md).
 
 ## Escapes
 
