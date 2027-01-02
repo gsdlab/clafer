@@ -21,7 +21,7 @@
  SOFTWARE.
 -}
 -- | Generates the explicit form of a model: the Clafer model the
---   <https://github.com/gsdlab/clafer-java Chocosolver> solves, with nothing left implicit, and
+--   <https://github.com/gsdlab/clafer-java clafer-java> solves, with nothing left implicit, and
 --   its scope file (@clafer -m clafer@, @--meta-data@).
 module Language.Clafer.Generator.Explicit (genExplicitModule, withoutOrigins) where
 
@@ -200,7 +200,7 @@ exExp (CFun f args') = case (f, args') of
     -- the temporal operators F, G, X, initially and finally; U and W are binary operators
     (_, [a]) | f `elem` ltlUnOps -> f ++ " " ++ exOperand a
     (_, [a, b]) | Just op' <- lookup f binaryOps -> exOperand a ++ " " ++ op' ++ " " ++ exOperand b
-    _ -> error $ "Choco: no explicit form of " ++ f
+    _ -> error $ "Choco-solver: no explicit form of " ++ f
   where
     isConstantExp CInt{} = True
     isConstantExp CDecimal{} = True

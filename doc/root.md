@@ -55,7 +55,7 @@ How each output represents the root:
 
 - **Alloy:** the output has no root signature. The top-level clafers are signatures without a
   parent relation.
-- **Choco:** chocosolver has a root internally. `AstModel` defines a clafer `root` with
+- **Choco-solver:** chocosolver has a root internally. `AstModel` defines a clafer `root` with
   cardinality 1..1, the parent of the top-level concrete clafers, and `AstCompiler` gives it the
   constant set `{0}`. Its JavaScript input has no expression for it, so the generated model
   cannot refer to it.
@@ -136,11 +136,11 @@ That is, the static outputs would write the root out, as the temporal output doe
   `some a.parent`, and the splitting of the constraints of top-level abstract clafers. `parent`
   would be a join at every level, as in the temporal output.
 - The solvers would barely be affected. Alloy would get one atom and one relation per top-level
-  clafer. Choco already has the root, with its constant set.
+  clafer. Choco-solver already has the root, with its constant set.
 
 **Costs:**
 
-- Every static output changes: all Alloy and Choco regressions, the explicit-form fixpoints and
+- Every static output changes: all Alloy and Choco-solver regressions, the explicit-form fixpoints and
   the instance counts would have to be checked again.
 - claferIG, ClaferIDE and ClaferMooVisualizer would show a root in each instance, unless each of
   them hides it.

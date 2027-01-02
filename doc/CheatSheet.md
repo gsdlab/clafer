@@ -11,7 +11,7 @@ Use Java 21+ and the `claferc` and `clafersg` launchers with their companion jar
 claferc model.cfr                                        # produces model.als
 claferc -m clafer model.cfr                              # produces model.des.cfr (rich explicit syntax)
 claferc -m clafer --core --record-provenance model.cfr   # produces model.core.cfr (core explicit syntax)
-clafersg --file model.cfr --repl --prettify              # starts a solution generator using automatically selected backend (Alloy, Choco, or Z3)
+clafersg --file model.cfr --repl --prettify              # starts a solution generator using automatically selected backend (Alloy, Choco-solver, or Z3)
 clafersg --file model.cfr -v
 ```
 
@@ -20,16 +20,21 @@ The core explicit syntax model includes source origins.
 Compilation alone does not prove that a model has instances.
 In the solution generator, `n` requests another solution and `check` checks assertions; `-v` checks assertions without entering the REPL.
 No counterexample is a bounded result: record scopes, integer range and, for temporal models, trace length.
+With `-v --exit-code`, the exit code is `0` when all assertions hold, `2` when one fails or is undefined, and `3` when the result is inconclusive (since 0.7.0).
 
-By default (`--backend auto`), `clafersg` chooses the backend: Choco for static models, Z3 for static models with `real` or `double` values, and Alloy for temporal models;
-it also falls back to Z3 when Choco cannot represent a model's integer bounds.
+Without `--minint` and `--maxint`, Choco-solver takes the values of `integer` references from `-128` to `127`, and instances that need other values are missing without a message, also from a Pareto front.
+Give the range that the model needs, e.g., `--maxint=1000`, on the command line or in the [first line of the model](#compiler-options-in-the-model); Z3 then uses the same range, and is unbounded otherwise.
+
+By default (`--backend auto`), `clafersg` chooses the backend: Choco-solver for static models, Z3 for static models with `real`, `double` or bitvector values, and Alloy for temporal models;
+it also falls back to Z3 when Choco-solver cannot represent a model's integer bounds.
 `--backend choco`, `--backend alloy` and `--backend z3` select a backend.
 See Backend Compatibility below for what each backend solves and the language features it supports.
 
 ## Compile and solve (implementation in Haskell)
 
 Legacy workflows using the compiler `clafer` and instance generator `claferIG` implemented in Haskell remain available.
-The implementation in Java achieved [feature parity](https://github.com/gsdlab/chocosolver/issues/117).
+The implementation in Java achieved [feature parity](https://github.com/gsdlab/clafer-java/issues/117).
+The constructs marked *(Java, 0.7.0)* below are only in the implementation in Java; the [table of language features](#language-features) gives the support of each backend and compiler.
 
 ## Predefined sets
 
@@ -39,13 +44,16 @@ The implementation in Java achieved [feature parity](https://github.com/gsdlab/c
 `decimal * decimal` and divisions with a decimal round to the scale, half away from zero (`19.99 * 0.13` is `2.6` with 2 digits); a division of integers stays an integer division (`2 / 3` is `0`).
 Equality is exact, after rounding, so a constraint holds only on the grid of the scale: `x * x = 2` has no instance with 2 digits, since `1.41 * 1.41` is `1.99` and `1.42 * 1.42` is `2.02`.
 Either use more digits (with `--decimal-digits=4`, `x` is `±1.4142`), or allow a tolerance with two inequalities: `[ x * x >= 1.98 && x * x <= 2.02 ]` gives `x` is `±1.41` and `±1.42`.
-Decimals are supported by the Choco and Z3 backends.
+Decimals are supported by the Choco-solver and Z3 backends.
 `double` is a double precision floating point number (IEEE 754 binary64), supported by the Z3 backend only (since 0.6.1; `clafersg` chooses Z3 for a static model with doubles).
 Arithmetic on doubles rounds to the nearest double (`0.1e0 + 0.2e0` is `0.30000000000000004`), and `=` does not tell `0.0` and `-0.0` apart; Z3 solves divisions of doubles slowly, and does not optimize doubles.
 `real` is an algebraic real, also supported by the Z3 backend only, which solves it exactly: `x * x = 2` has a solution.
-The Z3 backend's integers are unbounded and do not wrap around, and its strings are not limited to Choco's alphabet.
+The Z3 backend's integers are unbounded and do not wrap around, and its strings are not limited to Choco-solver's alphabet.
 
 Integers are decimals, and decimals and doubles are reals. A decimal and a double have only `real` in common, since most decimals are not doubles (`0.1` is not), so an expression with both is a real.
+`bvN`, e.g., `bv8`, `bv32` or `bv64`, is a bitvector: an integer of `N` bits, with arithmetic that wraps around *(Java, 0.7.0)*.
+It is supported by the Z3 backend only; see [Bitvectors](#bitvectors).
+
 An integer is also a double where a double is expected: `1, 2.5e0` is a set of doubles, and `1, 2.5, 1.5e0` a set of reals.
 
 ```
@@ -54,6 +62,7 @@ decimal
 double
 real
 string
+bv<number of bits>          // e.g., bv8, without a space or brackets
 ```
 
 ### Set of all clafer instances
@@ -72,7 +81,7 @@ noclafer
 
 ### Element
 
-A clafer model consists of clafers, enums, constraints, assertions, optimization objectives, and escapes:
+A clafer model consists of clafers, enums, constraints, assertions, optimization objectives, escapes, and the compile-time elements `for` and `if`:
 
 `<element>`:
 ```
@@ -83,6 +92,8 @@ A clafer model consists of clafers, enums, constraints, assertions, optimization
 <objective>
 <Alloy escape>
 <ChocoSolver escape>
+<for>
+<if>
 ```
 
 ### Clafer
@@ -96,6 +107,12 @@ The only mandatory part of clafer declaration is `<name>`:.
 <abstract?> <temporal modifier*> <group cardinality?> <name> <super?> <reference?> <multiplicity?> <initializer?> <transition?>
     <elements*>
 ```
+
+A concrete clafer can be an indexed sequence, `<name>[<size>]`, and an abstract clafer can have parameters, `<name><<parameters>>`; see [Indexed sequences, loops and parameters](#indexed-sequences-loops-and-parameters).
+
+Nested constraints go below the declaration, indented.
+A constraint on the same line as the declaration belongs to the level of the declaration, not to the declared clafer, and needs a space before `[`: in `a -> integer [ a > 3 ]`, `this` is not `a`.
+Without the space, `[` starts an index (since 0.7.0).
 
 An abstract clafer does not have any instances directly, only through concrete clafers extending it.
 By default, clafers are concrete (not abstract).
@@ -250,6 +267,88 @@ whose each instance points to a different instance from set `CD`.
 abstract xor A : B -> C ++ D 1..* = CD
 ```
 
+### Indexed sequences, loops and parameters
+
+*(Java, 0.7.0)* The compiler expands these constructs into ordinary clafers and constraints, so they work with all backends.
+Sizes, indices and ranges are integer expressions known at compile time: literals, parameters, and the variables of `for`.
+See [Indexed Finite Sequences and Parameterized Abstractions](https://github.com/gsdlab/clafer-java/blob/master/frontend/INDEXED_SEQUENCES.md).
+
+An indexed sequence has a fixed number of elements, with indices from `0`.
+Its elements have the group cardinality, super, reference, multiplicity, initializer and children of the declaration:
+
+```
+bit[8] ?                   // bit[0] .. bit[7], each optional
+cell[9][9] -> integer      // a grid
+```
+
+`<identifier>`:
+```
+<name>[<index>]...         // an element, e.g., cell[r][c]
+<name>[<from>..<to>]...    // a slice with both ends, e.g., cell[r][0..8]
+<name>[*]...               // all the indices, e.g., cell[*][c]
+<name>                     // all the elements; cell[r] is cell[r][*]
+```
+
+`for` repeats its elements for each value from the first to the last one, both included; no value when the last one is smaller.
+`if` keeps its elements when the condition holds.
+
+`<for>`:
+```
+for <name> in <from>..<to>
+    <elements*>
+```
+
+`<if>`:
+```
+if <condition>
+    <elements*>
+else if <condition>
+    <elements*>
+else
+    <elements*>
+```
+
+An abstract clafer can have parameters: integers, or clafers and types.
+Each list of arguments makes its own abstract clafer: `Latin<3>` and `Latin<4>` are different, and `Latin<2 + 2>` is `Latin<4>`.
+
+```
+abstract <name><<parameter>, ...>
+    <elements*>
+
+<name> : <name><<argument>, ...>
+```
+
+#### Examples
+
+A Latin square: a grid in which every row and every column has each of the numbers from `1` to `N` once.
+
+```
+abstract Latin<N>
+    cell[N][N] -> integer
+    for r in 0..N-1
+        for c in 0..N-1
+            [ cell[r][c] >= 1 && cell[r][c] <= N ]
+        [ #(cell[r][*].dref) = N ]
+        [ #(cell[*][r].dref) = N ]
+
+square : Latin<3>
+```
+
+A chain, in which each node depends on the previous one:
+
+```
+abstract Chain<N>
+    node[N]
+        value -> integer
+    for i in 0..N-1
+        if i = 0
+            [ node[i].value = 1 ]
+        else
+            [ node[i].value = node[i-1].value + 2 ]
+
+chain : Chain<4>
+```
+
 ### Enum
 
 An enumeration is syntactic sugar to declare an abstract clafer and concrete clafers inheriting from it to represent its literals.
@@ -314,7 +413,7 @@ Assertions are used for verifying universal properties of a model.
 
 Objectives guide the instance generation process to minimize or maximize the values of the given numeric expressions.
 All objectives in a model are equally important and optimal instances trade a worse value of one objective for an improved value of another one.
-`clafersg` finds these Pareto-optimal instances with Choco, or with Z3 (`--backend z3`), also for objectives over decimals and reals.
+`clafersg` finds these Pareto-optimal instances with Choco-solver, or with Z3 (`--backend z3`), also for objectives over decimals and reals.
 Z3 also optimizes temporal models, with a policy that says which value of an objective counts: `--z3-temporal-objectives initial` (in the first state) or `worst` (the worst along the trace).
 
 Minimize
@@ -380,6 +479,17 @@ no disj <local declarations> | <boolean expression>
 no <local declarations> | <boolean expression>
 ```
 
+Quantified over indices, expanded at compile time *(Java, 0.7.0)*:
+
+`<boolean expression>`:
+```
+some <name> in <from>..<to> | <boolean expression>
+all <name> in <from>..<to> | <boolean expression>
+```
+
+E.g., `[ some i in 0..6 | bit[i] && bit[i+1] ]` requires two neighbours in `bit[8] ?`.
+An empty range gives false for `some`, and true for `all`.
+
 `<local declarations>`:
 ```
 <name> : <set expression> ; <...>
@@ -404,6 +514,18 @@ Overloaded comparisons (can be sets of instances or primitive values):
 <set expression> in <set expression>
 <set expression> not in <set expression>
 ```
+
+Local names:
+
+`<boolean expression>`:
+```
+let <name> = <expression> in <boolean expression>
+```
+
+`let` binds the value that the expression has where the `let` is, so a temporal model can compare it with a later state: `[ let v = x.dref in X (x.dref != v) ]` says that `x` changes its value in every step.
+This is value capture, which both compilers have since 0.6.1.
+It differs from Alloy's own `let`, which is a syntactic substitution, as Clafer's was in 0.5.8 and 0.6.0: there, `v` would be evaluated again in the later state, and the constraint above could never hold.
+The bound value of a reference clafer itself, `let v = x`, is its instance, not its target: write `x.dref` to capture the target.
 
 ### Numeric expressions
 
@@ -431,8 +553,37 @@ Exact rational values, e.g., `val -> 54/17`, are proposed in [#138](https://gith
 - <numeric expression>
 sum <numeric expression>
 product <numeric expression>
+min <numeric expression>       // e.g., min Part.cost or min (a, b)
+max <numeric expression>
 # <set expression>
 ```
+
+Aggregates of the instances that satisfy a condition, and sums over indices *(Java, 0.7.0)*:
+
+`<numeric expression>`:
+```
+sum <name> : <set expression> where <boolean expression> | <numeric expression>
+product <name> : <set expression> where <boolean expression> | <numeric expression>
+count <name> : <set expression> where <boolean expression>
+sum <name> in <from>..<to> | <numeric expression>
+```
+
+Each instance counts once, also when several have the same value. Without any instance, `sum` and `count` are `0` and `product` is `1`.
+In a comparison or a larger expression, put the aggregate in parentheses.
+For example, the virtual machines of a host must fit into its memory, and there are at most two:
+
+```
+abstract Host
+    capacity -> integer
+    [ (sum v : VM where v.host = this | v.ram) <= capacity ]
+    [ (count v : VM where v.host = this) <= 2 ]
+abstract VM
+    ram -> integer
+    host -> Host
+```
+
+Integers work with all backends, and decimals, reals and bitvectors with Z3.
+See [Filtered Aggregates](https://github.com/gsdlab/clafer-java/blob/master/docs/language-and-backends.md#filtered-aggregates) and [Compile-time index folds](https://github.com/gsdlab/clafer-java/blob/master/docs/static-index-folds.md).
 
 An integer collection used in arithmetic is converted to the sum of its distinct
 values. An absent optional integer therefore contributes `0`, including in
@@ -450,18 +601,61 @@ For `a -> integer ? = 2` and `b -> integer ? = 3`:
 | only `b` | 3 | 0 | 3 |
 | both | 5 | 6 | 6 |
 
-Use `product (a ++ b)` to multiply only present values (Choco and Z3; Alloy does
+Use `product (a ++ b)` to multiply only present values (Choco-solver and Z3; Alloy does
 not support `product`). Repeated reference targets count once in implicit
 arithmetic conversion but once per reference occurrence in explicit aggregates.
 These are the accepted [integer-set conversion](https://github.com/gsdlab/clafer-semantics/blob/b87c1425494c22c3456b8ec80129531141d2b738/docs/behavioral-structure.md#integer-set-conversion)
 and [aggregate rules](https://github.com/gsdlab/clafer-semantics/blob/b87c1425494c22c3456b8ec80129531141d2b738/docs/behavioral-structure.md#aggregates-and-extrema),
 resolving the missing-value question in [#65](https://github.com/gsdlab/clafer/issues/65).
 
+### Bitvectors
+
+*(Java, 0.7.0)* The expressions below are for values of the types `bvN`, and need the Z3 backend, which `clafersg` chooses for a static model with bitvectors.
+A literal takes the type that is expected, and must fit into it; hexadecimal and binary literals can have `_` between the digits.
+Values of different widths, and bitvectors and integers, do not mix without a conversion.
+
+`<numeric expression>`:
+```
+0xFF                       // hexadecimal literal
+0b0000_1111                // binary literal
+x + y, x - y, x * y, - x   // wrap around
+x / y, x % y               // unsigned
+sdiv(x, y), srem(x, y)     // signed
+~ x, x & y, x | y, x ^ y   // bitwise
+x << n, x >>> n            // shifts that insert 0
+x >> n                     // shift that keeps the sign
+rotl(x, n), rotr(x, n)     // rotations
+extract(x, <high>, <low>)  // the bits from <high> to <low>
+bvconcat(x, y, ...)        // concatenation
+zext(x, N), sext(x, N)     // to N bits, with zeros or with the sign
+bvN(i)                     // integer to bvN, e.g., bv8(i)
+toUInt(x), toSInt(x)       // to integer, unsigned or signed
+```
+
+`<boolean expression>`:
+```
+x < y, x <= y, x > y, x >= y                    // unsigned
+slt(x, y), sle(x, y), sgt(x, y), sge(x, y)      // signed
+```
+
+The functions need `(` right after the name.
+
+For example, this model finds the input of a small hash function for a given output:
+
+```
+hash
+    input -> bv32
+    mixed -> bv32 = rotl(input ^ 0x5A5A5A5A, 7)
+    output -> bv32 = mixed * 0x01000193
+[ hash.output = 0xDEADBEEF ]        // input -> 0x31c74677
+```
+
 ### String expressions
 
 `<string expression>`:
 ```
 "<character>*"
+<string expression> + <string expression>      // concatenation (Choco-solver and Z3)
 ```
 
 ### Set expressions
@@ -494,7 +688,21 @@ if <boolean expression> then <set expression> else <set expression>
 <identifier>
 <relation expression> :> <set expression>
 <set expression> <: <relation expression>
+inverse(<relation expression>)       // backwards
+closure(<relation expression>)       // one or more steps
+rclosure(<relation expression>)      // zero or more steps
 ```
+
+`inverse`, `closure` and `rclosure` *(Java, 0.7.0)* work with all backends, and need `(` right after the name.
+For example, no service may need itself, even indirectly, and `s.inverse(needs)` are the services that need `s`:
+
+```
+abstract Service
+    needs -> Service *
+    [ this not in this.closure(needs) ]
+```
+
+See [Relational Inverse and Transitive Closure](https://github.com/gsdlab/clafer-java/blob/master/docs/language-and-backends.md#relational-inverse-and-transitive-closure).
 
 ### Identifiers
 
@@ -690,6 +898,10 @@ An assertion must hold for all traces of the model, up to the maximum trace leng
 assert [ machine.idle && no coin => X machine.idle ]
 ```
 
+With Z3, `clafersg --backend z3 -v --z3-k-induction --file model.cfr` can also prove an assertion for all infinite traces, within the scopes *(Java, 0.7.0)*.
+The result can also be a counterexample, or inconclusive.
+See the [Z3 backend guide](https://github.com/gsdlab/clafer-java/blob/master/z3/README.md).
+
 ## Escapes
 
 Escapes allow to write fragments of code in the target language of the clafer compiler: Alloy or ChocoSolver.
@@ -752,7 +964,7 @@ What each backend of `clafersg` solves, and which backend `--backend auto`, the 
 <table>
 
 <tr>
-<th>Model</th><th>Alloy</th><th>Choco</th><th>Z3</th><th><code>auto</code></th>
+<th>Model</th><th>Alloy</th><th>Choco-solver</th><th>Z3</th><th><code>auto</code></th>
 </tr>
 
 <tr>
@@ -760,7 +972,7 @@ What each backend of `clafersg` solves, and which backend `--backend auto`, the 
 <td>yes</td>
 <td>yes</td>
 <td>yes</td>
-<td>Choco; Z3 with <code>real</code> or <code>double</code></td>
+<td>Choco-solver; Z3 with <code>real</code>, <code>double</code> or bitvectors</td>
 </tr>
 
 <tr>
@@ -768,7 +980,7 @@ What each backend of `clafersg` solves, and which backend `--backend auto`, the 
 <td>&nbsp;&nbsp;&nbsp;-</td>
 <td>yes</td>
 <td>yes, but no objectives over <code>double</code></td>
-<td>Choco; Z3 with <code>real</code> or <code>double</code></td>
+<td>Choco-solver; Z3 with <code>real</code>, <code>double</code> or bitvectors</td>
 </tr>
 
 <tr>
@@ -789,16 +1001,17 @@ What each backend of `clafersg` solves, and which backend `--backend auto`, the 
 
 </table>
 
-Alloy and Z3 also check assertions (`check`, `-v`) of static and temporal models, and Choco of static models.
+Alloy and Z3 also check assertions (`check`, `-v`) of static and temporal models, and Choco-solver of static models.
 
 ## Language features
 
-The following table provides versions in which support for a given feature was added to the Alloy-based, Choco-based and Z3-based backends.
+The following table provides versions in which support for a given feature was added to the Alloy-based, Choco-solver-based and Z3-based backends of `clafersg`.
+The last column says whether the Haskell compiler `clafer` supports it, and so ClaferIG. The Java compiler `claferc` supports all of them.
 
 <table>
 
 <tr>
-<th>Language Feature</th><th>Alloy</th><th>Choco</th><th>Z3</th>
+<th>Language Feature</th><th>Alloy</th><th>Choco-solver</th><th>Z3</th><th>Haskell compiler</th>
 </tr>
 
 <tr>
@@ -806,6 +1019,7 @@ The following table provides versions in which support for a given feature was a
 <td>0.3.9</td>
 <td>0.4.3</td>
 <td>0.6.1</td>
+<td>yes</td>
 </tr>
 
 <tr>
@@ -813,6 +1027,7 @@ The following table provides versions in which support for a given feature was a
 <td>0.3.9</td>
 <td>0.4.2</td>
 <td>0.6.1</td>
+<td>yes</td>
 </tr>
 
 <tr>
@@ -820,6 +1035,7 @@ The following table provides versions in which support for a given feature was a
 <td>&nbsp;&nbsp;&nbsp;-</td>
 <td>0.3.9</td>
 <td>0.6.1</td>
+<td>yes (Choco-solver)</td>
 </tr>
 
 <tr>
@@ -827,6 +1043,7 @@ The following table provides versions in which support for a given feature was a
 <td>0.3.9</td>
 <td>0.4.2</td>
 <td>0.6.1</td>
+<td>yes</td>
 </tr>
 
 <tr>
@@ -834,6 +1051,7 @@ The following table provides versions in which support for a given feature was a
 <td>0.3.9</td>
 <td>0.4.2</td>
 <td>0.6.1</td>
+<td>yes</td>
 </tr>
 
 <tr>
@@ -841,13 +1059,15 @@ The following table provides versions in which support for a given feature was a
 <td>0.4.0</td>
 <td>0.4.4</td>
 <td>0.6.1</td>
+<td>yes</td>
 </tr>
 
 <tr>
-<td>Escapes: <code>[alloy| ... |]</code> to Alloy, <code>[choco| ... |]</code> to Choco</td>
+<td>Escapes: <code>[alloy| ... |]</code> to Alloy, <code>[choco| ... |]</code> to Choco-solver</td>
 <td>0.4.1</td>
 <td>0.4.1</td>
 <td>&nbsp;&nbsp;&nbsp;-</td>
+<td>yes</td>
 </tr>
 
 <tr>
@@ -855,6 +1075,7 @@ The following table provides versions in which support for a given feature was a
 <td>0.4.1</td>
 <td>0.4.1</td>
 <td>0.6.1</td>
+<td>yes</td>
 </tr>
 
 <tr>
@@ -862,6 +1083,7 @@ The following table provides versions in which support for a given feature was a
 <td>0.4.3</td>
 <td>0.4.2</td>
 <td>0.6.1</td>
+<td>yes</td>
 </tr>
 
 <tr>
@@ -869,6 +1091,7 @@ The following table provides versions in which support for a given feature was a
 <td>0.3.0</td>
 <td>0.4.2</td>
 <td>0.6.1</td>
+<td>yes</td>
 </tr>
 
 <tr>
@@ -876,6 +1099,7 @@ The following table provides versions in which support for a given feature was a
 <td>&nbsp;&nbsp;&nbsp;-</td>
 <td>0.5.5</td>
 <td>0.6.1</td>
+<td>yes (Choco-solver)</td>
 </tr>
 
 <tr>
@@ -883,6 +1107,7 @@ The following table provides versions in which support for a given feature was a
 <td>0.5.6</td>
 <td>&nbsp;&nbsp;&nbsp;-</td>
 <td>0.6.1</td>
+<td>yes (Alloy)</td>
 </tr>
 
 <tr>
@@ -890,6 +1115,7 @@ The following table provides versions in which support for a given feature was a
 <td>&nbsp;&nbsp;&nbsp;-</td>
 <td>&nbsp;&nbsp;&nbsp;-</td>
 <td>0.6.1</td>
+<td>compiles, without output for a backend</td>
 </tr>
 
 <tr>
@@ -897,6 +1123,7 @@ The following table provides versions in which support for a given feature was a
 <td>0.5.8</td>
 <td>0.5.8 (static models)</td>
 <td>0.6.1</td>
+<td>yes</td>
 </tr>
 
 <tr>
@@ -904,6 +1131,95 @@ The following table provides versions in which support for a given feature was a
 <td>0.5.4</td>
 <td>0.5.4</td>
 <td>0.6.1</td>
+<td>yes</td>
+</tr>
+
+<tr>
+<td><code>let</code>, with value capture since 0.6.1</td>
+<td>0.5.8</td>
+<td>0.5.8</td>
+<td>0.6.1</td>
+<td>yes, with value capture since 0.6.1</td>
+</tr>
+
+<tr>
+<td>Indexed sequences, e.g., <code>bit[8]</code>, and slices</td>
+<td>0.7.0</td>
+<td>0.7.0</td>
+<td>0.7.0</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+</tr>
+
+<tr>
+<td>Compile-time <code>for</code> and <code>if</code></td>
+<td>0.7.0</td>
+<td>0.7.0</td>
+<td>0.7.0</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+</tr>
+
+<tr>
+<td>Parameterized abstract clafers, e.g., <code>Latin&lt;N&gt;</code></td>
+<td>0.7.0</td>
+<td>0.7.0</td>
+<td>0.7.0</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+</tr>
+
+<tr>
+<td><code>some</code>, <code>all</code> and <code>sum</code> over indices</td>
+<td>0.7.0</td>
+<td>0.7.0</td>
+<td>0.7.0</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+</tr>
+
+<tr>
+<td><code>sum</code> and <code>product</code> with <code>where</code>, over integers; <code>count</code></td>
+<td>0.7.0</td>
+<td>0.7.0</td>
+<td>0.7.0</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+</tr>
+
+<tr>
+<td><code>sum</code> and <code>product</code> with <code>where</code>, over decimals, reals and bitvectors</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+<td>0.7.0</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+</tr>
+
+<tr>
+<td><code>inverse</code>, <code>closure</code>, <code>rclosure</code></td>
+<td>0.7.0</td>
+<td>0.7.0</td>
+<td>0.7.0</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+</tr>
+
+<tr>
+<td>Hexadecimal and binary literals</td>
+<td>0.7.0</td>
+<td>0.7.0</td>
+<td>0.7.0</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+</tr>
+
+<tr>
+<td>Bitvectors: <code>bv8</code>, <code>bv32</code>, ...</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+<td>0.7.0</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+</tr>
+
+<tr>
+<td>Proofs for all infinite traces (<code>--z3-k-induction</code>)</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
+<td>0.7.0</td>
+<td>&nbsp;&nbsp;&nbsp;-</td>
 </tr>
 
 </table>

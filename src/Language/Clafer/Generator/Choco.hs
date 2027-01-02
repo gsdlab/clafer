@@ -20,7 +20,7 @@
  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  SOFTWARE.
 -}
--- | Generates JS representation of IR for the <https://github.com/gsdlab/clafer-java Chocosolver>.
+-- | Generates JS representation of IR for the <https://github.com/gsdlab/clafer-java clafer-java>.
 module Language.Clafer.Generator.Choco (genCModule) where
 
 import Data.Char (chr, isHexDigit, ord)
@@ -33,12 +33,12 @@ import Language.Clafer.Front.LexClafer
 import Language.Clafer.Generator.ChocoModel
 import Language.Clafer.Intermediate.Intclafer
 
--- | Choco 3 code generation, with the given smallest and largest integers, if any, and the
+-- | Choco-solver code generation, with the given smallest and largest integers, if any, and the
 --   number of fractional digits of decimals, if given
 genCModule :: (IModule, GEnv) -> [(UID, Integer)] -> (Maybe Integer, Maybe Integer) -> Maybe Integer -> [Token] -> Either String Result
 genCModule ir scopes intRange decimalDigits otherTokens'
     | all supportedElement (cmElements model) = Right $ jsModel model
-    | otherwise = Left "Cannot take the product of this value set in Choco: use references, x.ref, or a supported value bound by let"
+    | otherwise = Left "Cannot take the product of this value set in Choco-solver: use references, x.ref, or a supported value bound by let"
   where
     model = chocoModel ir scopes intRange decimalDigits otherTokens'
     supportedElement (CEClafer c) = all (supportedExp . lowerChocoConstraint) (ccRefConstraints c)
@@ -48,7 +48,7 @@ genCModule ir scopes intRange decimalDigits otherTokens'
     supportedElement (CEObjective _ e) = let (definition, value) = lowerChocoObjective e
                                          in maybe True supportedExp definition && supportedExp value
     supportedElement (CEInitializer _ _ e) = supportedExp $ lowerChocoConstraint e
-    -- A raw product left after normalization has no corresponding Choco operation.
+    -- A raw product left after normalization has no corresponding Choco-solver operation.
     supportedExp (CFun "productRaw" _) = False
     supportedExp (CFun _ args) = all supportedExp args
     supportedExp (CJoin e _) = supportedExp e
@@ -156,7 +156,7 @@ jsLinks pUID (CEObjective isMax e) =
                 | otherwise      -> jsVar pUID ++ ".addConstraint(" ++ jsExp d ++ ");\n"
         obj = (if isMax then "max" else "min") ++ "(" ++ jsExp term ++ ");\n"
     in defConstraint ++ obj
-jsLinks _ (CEInitializer _ _ e) = error $ "[bug] Choco: an initializer that was not lowered to a constraint, with the value " ++ jsExp e
+jsLinks _ (CEInitializer _ _ e) = error $ "[bug] Choco-solver: an initializer that was not lowered to a constraint, with the value " ++ jsExp e
 
 prop :: String -> Maybe String -> String
 prop name = maybe "" (\value -> "." ++ name ++ "(" ++ value ++ ")")
@@ -182,7 +182,7 @@ jsExp (CJoinParent e) = "joinParent(" ++ jsExp e ++ ")"
 jsExp (CFun "sumRaw" [a]) = "sum(" ++ jsExp a ++ ")"
 jsExp (CFun "productRaw" [a]) = "product(" ++ jsExp a ++ ")"
 jsExp (CFun f args') = f ++ "(" ++ intercalate ", " (map jsExp args') ++ ")"
-jsExp (CLet _ _ _) = error "[bug] Choco: unlowered CLet"
+jsExp (CLet _ _ _) = error "[bug] Choco-solver: unlowered CLet"
 jsExp (CQuant q [] body') = jsQuant q ++ "(" ++ jsExp body' ++ ")"
 jsExp (CQuant q decls' body') =
     jsQuant q ++ "([" ++ intercalate ", " (map jsDecl decls') ++ "], " ++ jsExp body' ++ ")"
@@ -198,7 +198,7 @@ jsQuant IAll = "all"
 jsQuant IOne = "one"
 jsQuant ILone = "lone"
 
--- | Lowers static @CLet@ bindings for Choco: evaluates bindings in their lexical environment
+-- | Lowers static @CLet@ bindings for Choco-solver: evaluates bindings in their lexical environment
 --   and conjoins strict right-hand side definedness (respecting quantifiers), matching
 --   chocosolver's @ToAst@. Also normalizes raw @sum@/@product@ aggregates exposed by lowering.
 lowerChocoConstraint :: CExp -> CExp
@@ -245,7 +245,7 @@ normalizeChocoAgg :: String -> String -> Integer -> CExp -> CExp
 normalizeChocoAgg aggOp binOp neutral arg = case arg of
     -- Adapted from Sigil-Logic/clafer #47: current semantics distinguish
     -- reference occurrences from the distinct values of a difference/intersection.
-    -- Choco arithmetic sums an integer set; sum(set) instead expects references.
+    -- Choco-solver arithmetic sums an integer set; sum(set) instead expects references.
     CFun op' _ | aggOp == "sum", op' `elem` ["diff", "inter"] -> CFun "add" [arg, CInt 0]
     CFun op' _ | aggOp == "product", op' `elem` ["diff", "inter"] -> CFun "productRaw" [arg]
     CFun "union" [a, b]                    -> CFun binOp [go a, go b]

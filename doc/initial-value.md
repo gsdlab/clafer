@@ -55,7 +55,7 @@ afterwards.
 
 - **Static models:** a static model has a single state, in which the value of `x` is its initial
   value. So `:=` is the same as `=`: `[ some x => x.dref = e ]`, a hard constraint. The model
-  stays static, and Choco can solve it.
+  stays static, and Choco-solver can solve it.
 - **Temporal models:** `x` has the value `e` in the first state of each of its lifetimes, and may
   change in the next state. A transition, a constraint or nothing at all decides the later
   values.
@@ -205,7 +205,7 @@ itself, as now. For a temporal model, it shows `[ initially this.dref = 10 ]` ne
 ## Tests
 
 - Static: `x -> integer := 10` gives the same explicit model and the same instances as `= 10`;
-  with `[ x = 5 ]`, no instance. The model has Choco output.
+  with `[ x = 5 ]`, no instance. The model has Choco-solver output.
 - Temporal: the `level` model above, a mandatory `x` (value in the first state, changed later),
   an `x` under a parent that is replaced (each lifetime starts with the value), and a
   `finalref` reference (constant).
@@ -313,7 +313,7 @@ positive models `initializerClocks.cfr` and `tmp_initializerClocks.cfr`.
   gsdlab/clafer-semantics#164). So there is no warning
   either (`tmp_initialValue04.cfr`).
 - **Outputs:** `:=` is a hard constraint in every output; no initializer becomes an assertion.
-  Choco supports the static models, as for `=`.
+  Choco-solver supports the static models, as for `=`.
 - **Tests:** `initialValueStatic.cfr` (the same outputs and instances as with `=`), and
   `tmp_initialValue01.cfr` to `tmp_initialValue06.cfr`: an optional `level` created later, a
   mandatory `x` whose value changes, a `level` whose parent is replaced, `finalref` and `final`

@@ -32,22 +32,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gsdlab/clafer-java
-          ref: 7b190027b0eaacedf8be7dddcf60f40c944f94d7 # 0.6.1
-          path: .ci-chocosolver
+          ref: feeb224b371fcd199b1791c174dae1e0bed1418b # 0.7.0
+          path: .ci-clafer-java
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
-          cache-dependency-path: .ci-chocosolver/**/pom.xml
+          cache-dependency-path: .ci-clafer-java/**/pom.xml
       - name: Install graph validator and GHC system libraries
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends graphviz libgmp-dev libtinfo6
       - name: Build the solver used by compiler validation
-        working-directory: .ci-chocosolver
+        working-directory: .ci-clafer-java
         run: mvn -B -ntp -pl solver -am -DskipTests package
       - name: Install the validator
-        run: cp .ci-chocosolver/solver/target/clafersg-0.6.1-jar-with-dependencies.jar clafersg.jar
+        run: cp .ci-clafer-java/solver/target/clafersg-*-jar-with-dependencies.jar clafersg.jar
       - name: Verify packaged documentation links
         run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
       - name: Build and run unit, model, and backend regression checks

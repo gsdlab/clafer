@@ -1,12 +1,12 @@
 [![Hackage](https://img.shields.io/hackage/v/clafer.svg)](https://hackage.haskell.org/package/clafer)
-[![Build Status](https://secure.travis-ci.org/gsdlab/clafer.svg)](http://travis-ci.org/gsdlab/clafer)
+[![Compiler regressions](https://github.com/gsdlab/clafer/actions/workflows/ci.yml/badge.svg)](https://github.com/gsdlab/clafer/actions/workflows/ci.yml)
 
 # Clafer, the language
 
-##### v0.7.0
+##### v0.7.1
 
 [Clafer](http://clafer.org) is a general-purpose lightweight structural and behavioral modeling language developed by
-[GSD Lab](http://gsd.uwaterloo.ca/), [University of Waterloo](http://uwaterloo.ca), and
+[GSD Lab](https://gsd.uwaterloo.ca/), [University of Waterloo](https://uwaterloo.ca/), and
 [MODELS](http://www.itu.dk/research/models/) group at [IT University of Copenhagen](http://www.itu.dk/).
 Clafer can be used for modeling of static hierarchical structures and for modeling the change of the structures over time (behavior). Clafer allows for naturally expressing variability in both the structure and behavior.
 The main goal of Clafer is to make modeling more accessible to a wider range of users and domains.
@@ -26,10 +26,10 @@ This is also known as *Concept Modeling* or *Ontology Modeling*.
 4. *Concept Behavior Modeling* - aims at eliciting how a structure of a concept evolved
 over time and checking properties of possible behaviors.
 
-May applications actually combine the three. For example, see [Technical Report: Case Studies on E/E Architectures for Power Window and Central Door Locks Systems](http://www.clafer.org/2016/06/technical-report-case-studies-on-ee.html).
+Many applications actually combine these. For example, see [Technical Report: Case Studies on E/E Architectures for Power Window and Central Door Locks Systems](http://www.clafer.org/2016/06/technical-report-case-studies-on-ee.html).
 
 For examples of behavior modeling, see [Behavioral Modeling](https://wiselab.uwaterloo.ca/modelwiki/#behavioral-modeling) section on the wiki.
-Behavior models compile to the temporal logic of Alloy 6: [ClaferIG](https://github.com/gsdlab/claferIG) generates their traces and checks their assertions, and so does `clafersg`, which solves them with Alloy. The Choco backend supports only static models. Since 0.6.1, `clafersg --backend z3` solves static and temporal models with Z3, including `real`, `double` and unbounded integers.
+Behavior models compile to the temporal logic of Alloy 6: [ClaferIG](https://github.com/gsdlab/claferIG) generates their traces and checks their assertions, and so does `clafersg`, which solves them with Alloy. The Choco-solver backend supports only static models. Since 0.6.1, `clafersg --backend z3` solves static and temporal models with Z3, including `real`, `double` and unbounded integers.
 
 ### Resources
 
@@ -41,27 +41,27 @@ Behavior models compile to the temporal logic of Alloy 6: [ClaferIG](https://git
 # Clafer, the compiler
 
 Clafer compiler provides a reference implementation of Clafer, the language.
-It translates models in Clafer to other formats (e.g., Alloy, JSON, JS, HTML, DOT) to allow for reasoning and processing with existing tools (Alloy Analyzer, Choco3, and GraphViz).
+It translates models in Clafer to other formats (e.g., Alloy, JSON, JS, HTML, DOT) to allow for reasoning and processing with existing tools (Alloy Analyzer, Choco-solver, and GraphViz).
 
-Currently, the compiler is used by
+This compiler, written in Haskell, is used by the Alloy-based Instance Generator ([ClaferIG](https://github.com/gsdlab/claferIG)).
 
-* Backends
-  * Alloy-based Instance Generator ([ClaferIG](https://github.com/gsdlab/claferIG)),
-  * Choco3-based Instance Generator and Multi-Objective Optimizer ([clafer-java](https://github.com/gsdlab/clafer-java), formerly chocosolver).
-* Web Frontends
-  * Clafer Integrated Development Environment ([ClaferIDE](https://github.com/gsdlab/claferIDE)),
-  * Clafer Configurator ([ClaferConfigurator](https://github.com/gsdlab/ClaferConfigurator)),
-  * Multi-Objective [Visualizer and Explorer](https://github.com/gsdlab/ClaferMooVisualizer), and
-  * Clafer Wiki ([ClaferWiki](https://github.com/gsdlab/claferwiki)).
+The Java implementation, [clafer-java](https://github.com/gsdlab/clafer-java) (formerly chocosolver), has its own compiler, `claferc`, and
+the instance generator and multi-objective optimizer `clafersg` with the backends Choco-solver, Alloy, and Z3. By default, these use the Java tools:
+
+* Clafer Integrated Development Environment ([ClaferIDE](https://github.com/gsdlab/claferIDE)),
+* Clafer Configurator ([ClaferConfigurator](https://github.com/gsdlab/ClaferConfigurator)),
+* Multi-Objective [Visualizer and Explorer](https://github.com/gsdlab/ClaferMooVisualizer), and
+* Clafer Wiki ([ClaferWiki](https://github.com/gsdlab/claferwiki)).
 
 ## Contributors
 
 * [Michał Antkiewicz](https://uwaterloo.ca/wise-lab/profiles/michal-antkiewicz), Main developer.
-* [Kacper Bak](http://gsd.uwaterloo.ca/kbak), Original developer.
-* [Jimmy Liang](http://gsd.uwaterloo.ca/jliang), Developer.
+* [Kacper Bąk](https://kacper.me/), Original developer.
+* [Jimmy Liang](https://gsd.uwaterloo.ca/jliang.html), Developer.
+* Chris Walker, co-op student May-Aug 2012. HTML and GraphViz generators.
 * Luke Michael Brown, co-op student May-Aug 2013. Many improvements.
 * Paulius Juodisius, [customized BNFC generator](https://github.com/juodaspaulius/bnfc) and layout resolver.
-* [Rafael Olaechea](http://gsd.uwaterloo.ca/rolaechea), Multi-Objective Optimization extensions.
+* [Rafael Olaechea](https://gsd.uwaterloo.ca/rolaechea.html), Multi-Objective Optimization extensions.
 
 ## Getting the Clafer compiler
 
@@ -76,7 +76,7 @@ The compiler itself needs nothing else. The following are optional, regardless o
 * [Alloy 6.2.0](https://github.com/AlloyTools/org.alloytools.alloy/releases/tag/v6.2.0) (`alloy6.2.0.jar`)
   * only needed for validating the Alloy output (`--validate`)
 * `clafersg.jar` from [clafer-java](https://github.com/gsdlab/clafer-java), formerly chocosolver
-  * only needed for validating the Choco output (`--validate`)
+  * only needed for validating the Choco-solver output (`--validate`); it requires Java 21 or newer
 * `ecore2clafer.jar` (in this repository)
   * only needed for `--ecore2clafer`
 * [GraphViz](http://graphviz.org/)
@@ -102,7 +102,7 @@ Clafer is available on [Hackage](https://hackage.haskell.org/package/clafer) and
 
 Dependencies
 
-* `ghc-9.6.7` or `ghc-9.12.5`
+* `ghc-9.6.7`, `ghc-9.8.4`, or `ghc-9.12.5`
 * `cabal-install-3.10.3` or newer
 
 1. Use [`ghcup`](https://www.haskell.org/ghcup/) to install `ghc` and `cabal`
@@ -116,16 +116,16 @@ Note that `exe:clafer` and `clafer:exe:clafer` are targets inside a project (a c
 #### Installation using `stack`
 
 Clafer is not part of Stackage snapshots, so give its version; its dependencies come from the snapshot.
-This release is tested with the snapshot `nightly-2026-11-11`:
+This release is tested with the snapshot `lts-25.3`:
 
 1. [Install `stack`](https://docs.haskellstack.org/en/stable/install_and_upgrade/)
-2. `stack install clafer-0.5.8 --resolver nightly-2026-11-11`
+2. `stack install clafer-0.7.1 --resolver lts-25.3`
 
 The executable is copied to `~/.local/bin`.
 
 #### Tools for validation
 
-To use `--validate`, put `alloy6.2.0.jar` (and `clafersg.jar` for the Choco output) into a directory, and pass it with `--tooldir=<directory>`.
+To use `--validate`, put `alloy6.2.0.jar` (and `clafersg.jar` for the Choco-solver output) into a directory, and pass it with `--tooldir=<directory>`.
 In a checkout of this repository, `make alloy6.2.0.jar` downloads the Alloy jar.
 
 ### Installation from the source code
@@ -149,10 +149,10 @@ On Windows
 #### Important: branches must correspond
 
 All related projects are following the *simultaneous release model*.
-The branch `master` contains releases, whereas the branch `develop` contains code under development.
-When building the tools, the branches should match.
-Releases from branches 'master` are guaranteed to work well together.
-Development versions from branches `develop` should work well together but this might not always be the case.
+Releases are tagged with the same version number in the repositories of all the tools, and the branch `master`
+contains the latest release and the changes made since.
+When building the tools, check out the same release tag in all the repositories, or `master` in all of them.
+The releases are guaranteed to work well together.
 
 #### Building
 
@@ -170,7 +170,7 @@ Development versions from branches `develop` should work well together but this 
   * `stack exec make install to=<target directory>` on Windows
 
 #### Note:
-> On Windows, use `/` with the `make` command instead of `\`, e.g., `make install to=/c/clafer-tools-0.5.4/`
+> On Windows, use `/` with the `make` command instead of `\`, e.g., `make install to=/c/clafer-tools/`
 
 ## Integration with text editors
 
@@ -185,7 +185,7 @@ Development versions from branches `develop` should work well together but this 
 (As printed by `clafer --help`)
 
 ```
-Clafer v0.7.0.2026-12-31
+Clafer v0.7.1.2027-01-01
 
 clafer [OPTIONS] [FILE]
 
@@ -205,10 +205,11 @@ Common flags:
                                           representation written in DOT
                                           language); 'cvlgraph' (cvl notation
                                           representation written in DOT
-                                          language); 'choco' (Choco constraint
-                                          programming solver). Multiple modes
-                                          can be specified at the same time,
-                                          e.g., '-m alloy -m html'.
+                                          language); 'choco' (Choco-solver
+                                          constraint programming solver).
+                                          Multiple modes can be specified at
+                                          the same time, e.g., '-m alloy -m
+                                          html'.
   -o --console-output                     Output code on console.
   -i --flatten-inheritance                Flatten inheritance ('alloy' mode
                                           only).
@@ -250,21 +251,23 @@ Common flags:
                                           model, which compiles to the same
                                           core without them.
   -k --keep-unused                        Keep the abstract clafers that
-                                          nothing needs in the Alloy and Choco
-                                          outputs, which leave them out to
-                                          solve less; the explicit models and
-                                          the JSON output always keep them.
+                                          nothing needs in the Alloy and
+                                          Choco-solver outputs, which leave
+                                          them out to solve less; the explicit
+                                          models and the JSON output always
+                                          keep them.
   -s --no-stats                           Don't print statistics.
   -v --validate                           Validate outputs of all modes, and
                                           exit with 1 if a tool rejects one.
                                           Uses '<tooldir>/alloy6.2.0.jar' for
                                           Alloy models,
-                                          '<tooldir>/clafersg.jar' for Choco
-                                          models, dot for graphs, and clafer
-                                          itself for explicit models, which
-                                          must compile to themselves. Use
-                                          '--tooldir' to override the default
-                                          location ('.') of these tools.
+                                          '<tooldir>/clafersg.jar' for
+                                          Choco-solver models, dot for graphs,
+                                          and clafer itself for explicit
+                                          models, which must compile to
+                                          themselves. Use '--tooldir' to
+                                          override the default location ('.')
+                                          of these tools.
      --tooldir=DIR                        Specify the tools directory
                                           ('validate' only). Default: '.'
                                           (current directory).
@@ -275,7 +278,8 @@ Common flags:
      --add-graph                          Add a graph to the generated html
                                           model ('html' mode only). Requires
                                           the "dot" executable to be on the
-                                          system path.
+                                          system path; warns and omits the
+                                          graph if it fails.
      --sr --show-references               Whether the links for references
                                           should be rendered. ('html' and
                                           'graph' modes only).
@@ -292,11 +296,11 @@ Common flags:
      --meta-data                          Generate a 'fully qualified
                                           name'-'least-partially-qualified
                                           name'-'unique ID' map ('.cfr-map').
-                                          In Alloy and Choco modes, generate
-                                          the scopes map ('.cfr-scope'); in
-                                          Clafer mode, the explicit model's
-                                          scope file with every scope
-                                          ('.des.cfr-scope', or
+                                          In Alloy and Choco-solver modes,
+                                          generate the scopes map
+                                          ('.cfr-scope'); in Clafer mode, the
+                                          explicit model's scope file with
+                                          every scope ('.des.cfr-scope', or
                                           '.core.cfr-scope' with --core).
      --minint=INT                         Smallest integer value ('choco'
                                           mode only). Default: -128, chosen by
@@ -384,7 +388,7 @@ See [#100](https://github.com/gsdlab/clafer/issues/100) for the design.
 
 ### Unique names of clafers (UIDs)
 
-Every clafer has a unique name, its UID, which the outputs use for it: the Alloy signatures, the Choco model, the explicit model (`-m clafer`), the JSON IR, the anchors of the HTML output, and the scope files (`.cfr-scope`). The UID of a clafer is its least-partially-qualified name, with `__` between the names:
+Every clafer has a unique name, its UID, which the outputs use for it: the Alloy signatures, the Choco-solver model, the explicit model (`-m clafer`), the JSON IR, the anchors of the HTML output, and the scope files (`.cfr-scope`). The UID of a clafer is its least-partially-qualified name, with `__` between the names:
 
 ```
 size          // root__size: another clafer named size exists
@@ -395,7 +399,7 @@ x
 
 An apostrophe in a name is `_prime` in the UID (`a'` is `a_prime`), and a UID that would be the same as one before it in the model gets `__2`, `__3`, .... A lookup by name, e.g., in a scope file or claferIG's `i size 3`, takes a UID or a qualified name, which names all the clafers whose paths end with it: `size` names both clafers above, `x__size` the one in `x`, and `root__size` the top-level one. The older form `x::size` and `::size` is read too. A name with `__` is a warning, since `__` separates the names of a UID.
 
-The outputs write the UIDs in the form their language allows: the Alloy output renames a clafer whose UID is an Alloy keyword or a name the Alloy output uses (e.g., `sig` is `sig_1`), and the variables of the Choco output are `$` and the UID (`$x__size`).
+The outputs write the UIDs in the form their language allows: the Alloy output renames a clafer whose UID is an Alloy keyword or a name the Alloy output uses (e.g., `sig` is `sig_1`), and the variables of the Choco-solver output are `$` and the UID (`$x__size`).
 
 ### Explicit models
 
@@ -403,9 +407,9 @@ The outputs write the UIDs in the form their language allows: the Alloy output r
 
 `-m clafer --core` writes the explicit core model, what the backends solve, to `model.core.cfr` (and `model.core.cfr-scope`); its first line, `//# OPTIONS --explicit --core`, makes it compile to itself, also without `--core` on the command line. With `--record-provenance`, it has the origin of each lowered clafer and constraint as a comment, e.g., `// final, model.cfr:56:5` ([doc/rich-and-core-explicit.md](doc/rich-and-core-explicit.md)).
 
-### Integer range of the Choco output
+### Integer range of the Choco-solver output
 
-The options `--minint` and `--maxint` set the range of integers that the Choco output (`-m choco`) allows, for example, for a model whose attributes and their sums exceed the default range:
+The options `--minint` and `--maxint` set the range of integers that the Choco-solver output (`-m choco`) allows, for example, for a model whose attributes and their sums exceed the default range:
 
 ```
 //# OPTIONS --minint=-1000 --maxint=1000
@@ -423,7 +427,7 @@ Compiler directives are comments of the form
 
 The following directives are markers of locations in the input files for different purposes. Each must appear alone on its own line, exactly as written (no leading or trailing whitespace):
 
-* `//# FRAGMENT` - marks the beginning of the new [module fragment](http://gsd.uwaterloo.ca:8888/question/463/multi-fragment-modules).
+* `//# FRAGMENT` - marks the beginning of the new module fragment.
 * `//# GRAPH` - marks the insertion point for a graph rendering. The graph is only produced in HTML mode with the argument `--add-graph`.
 * `//# STATS` - marks the insertion point for module statistics. The statistics can be omitted using the argument `--no-stats`.
 * `//# SUMMARY` - shorthand for `//# GRAPH` and `//# STATS`
@@ -434,14 +438,10 @@ Here is some information about the development of the Clafer compiler.
 
 ## Branching
 
-We are following the simplified version of the [successful Git branching model](http://nvie.com/posts/a-successful-git-branching-model/).
-The branch `master` is for releases and hot fixes only.
-The branch `develop` is for minor development and for integration of features from feature branches.
-For any substantial work, branch off from `develop` and create a pull request back into `develop` after the work is completed.
-We do testing and code review before merging into develop.
-If the `develop` is ahead, merge it into the feature branch and perform integration testing there.
-To make a release, we create a pull request from `develop` into `master`.
-We tag `master` with version numbers after each release merge.
+The branch `master` contains the latest release and the changes made since.
+For any work, branch off from `master` and create a pull request back into `master` after the work is completed.
+We do testing and code review before merging.
+We tag `master` with the version number of each release.
 
 ## Building
 
@@ -478,8 +478,8 @@ Review them with `git diff test/regression`, commit them (or restore the ones th
 
 We do test-driven development in the following way:
 
-1. create a test case Clafer model in either `test/positive` or `test/negative` depending on whether a test case should compile successfully or return an error. For example, see a positive test case [test/positive/redefinition.cfr](https://github.com/gsdlab/clafer/blob/namedDrefs/test/positive/redefinition.cfr).
-2. produce the intended compiler output automatically if possible and manually fix the output. Save the intended output as a regression test case. For example, see [test/regression/redefinition.cfr.reg](https://github.com/gsdlab/clafer/blob/namedDrefs/test/regression/redefinition.als.reg).
+1. create a test case Clafer model in either `test/positive` or `test/negative` depending on whether a test case should compile successfully or return an error. For example, see a positive test case [test/positive/redefinition.cfr](https://github.com/gsdlab/clafer/blob/master/test/positive/redefinition.cfr).
+2. produce the intended compiler output automatically if possible and manually fix the output. Save the intended output as a regression test case. For example, see [test/regression/redefinition.als.reg](https://github.com/gsdlab/clafer/blob/master/test/regression/redefinition.als.reg).
 3. implement the feature to reproduce the intended output: compiler the test case and execute
 
 ```

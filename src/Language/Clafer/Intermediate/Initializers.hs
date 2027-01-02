@@ -58,7 +58,7 @@ import Language.Clafer.Intermediate.Intclafer
 
 -- | How a backend reads the initializers.
 data Semantics
-  = Static     -- ^ a single state: @:=@ is @=@ (static Alloy, Choco)
+  = Static     -- ^ a single state: @:=@ is @=@ (static Alloy, Choco-solver)
   | Temporal   -- ^ traces: @:=@ gives the value of each lifetime of an instance (temporal Alloy)
   deriving (Eq, Show)
 

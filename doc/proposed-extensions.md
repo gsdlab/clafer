@@ -93,7 +93,7 @@ Notes:
   clafer, e.g. `[ some e : Exam | e.examiner = ada ]`.
 - Both backends already have the operator. In Alloy, a reference `husband` is encoded by
   `r_husband` (parent to reference clafer) and `husband_ref` (reference clafer to target), so
-  `ada.~husband` would be `ada.~husband_ref.~r_husband`. Chocosolver has `inverse` in its AST
+  `ada.~husband` would be `ada.~husband_ref.~r_husband`. Choco-solver has `inverse` in its AST
   and in its JavaScript input: `join(global($ada), inverse(join(relation($husband),
   ref($husband))))` gives the same set as the workaround. Only the syntax and the two
   generators are missing.
@@ -146,7 +146,7 @@ fact { reach.reach_ref = N1.^(r_succ.succ_ref) }
 uses this escape to state that one node is reachable from another. Escapes are ignored by
 chocosolver.
 
-In the language, `^` would map directly to Alloy. Chocosolver has `transitiveClosure` and
+In the language, `^` would map directly to Alloy. Choco-solver has `transitiveClosure` and
 `transitiveReflexiveClosure` in its AST and in its JavaScript input, but on the model above
 `join(global($N1), transitiveClosure(join(relation($succ), ref($succ))))` gives only `N2`, and
 from `N4` it gives only `N1`: one step instead of the closure. The reflexive closure gives `N1`

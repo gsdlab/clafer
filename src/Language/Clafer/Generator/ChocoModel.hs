@@ -20,7 +20,7 @@
  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  SOFTWARE.
 -}
--- | The model the <https://github.com/gsdlab/clafer-java Chocosolver> solves, built by one walk
+-- | The model the <https://github.com/gsdlab/clafer-java clafer-java> solves, built by one walk
 --   over the IR, which "Language.Clafer.Generator.Choco" prints as JavaScript and
 --   "Language.Clafer.Generator.Explicit" as an explicit Clafer model, so that both give the same
 --   model.
@@ -62,7 +62,7 @@ data CElement
     | CEObjective Bool CExp       -- ^ maximize, or minimize
     | CEInitializer Bool Bool CExp  -- ^ the initializer of the clafer, @=@ or @:=@, whether a set
                                   --   initializer, and its value in
-                                  --   the context of the parent; the Choco output has none
+                                  --   the context of the parent; the Choco-solver output has none
                                   --   ("Language.Clafer.Intermediate.Initializers")
 
 data CClafer = CClafer
@@ -323,7 +323,7 @@ chocoModel (imodule@IModule{_mDecls}, genv') scopes (minInt, maxInt) decimalDigi
             PExp{_exp = IFunExp "." [p4, p5]} -> p1{_exp = IFunExp "." [p3{_iType = _iType p4, _exp = IFunExp "." [p2, p4]}, p5]}
             _ -> p1
     rewrite p1@PExp{_exp = IFunExp{_op = "-", _exps = [PExp{_exp = IInt i}]}} =
-        -- This is so that the output looks cleaner, no other purpose since the Choco optimizer
+        -- This is so that the output looks cleaner, no other purpose since the Choco-solver optimizer
         -- in the backend will treat the pre-rewritten expression the same.
         p1{_exp = IInt (-i)}
     rewrite p = p
@@ -364,7 +364,7 @@ chocoModel (imodule@IModule{_mDecls}, genv') scopes (minInt, maxInt) decimalDigi
             CFun "product" [genConstraintPExp a]
         | [arg] <- args' =
             CFun "productRaw" [genConstraintPExp arg]
-        | otherwise = error "Choco: Unexpected product argument."
+        | otherwise = error "Choco-solver: Unexpected product argument."
     genConstraintExp (IFunExp "+" args') =
         CFun (if _iType (head args') == Just TString then "concat" else "add") (map genConstraintPExp args')
     genConstraintExp (IFunExp op' args') =
@@ -418,4 +418,4 @@ chocoModel (imodule@IModule{_mDecls}, genv') scopes (minInt, maxInt) decimalDigi
     mapFunc op' | op' `elem` ltlOps = op'
     -- the patterns and transitions of the rich explicit model, which the backends get lowered
     mapFunc op' | op' `elem` richTemporalOps = op'
-    mapFunc op' = error $ "Choco: Unknown op: " ++ op'
+    mapFunc op' = error $ "Choco-solver: Unknown op: " ++ op'

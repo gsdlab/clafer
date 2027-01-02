@@ -1,6 +1,6 @@
 SUITE_DIR = positive
 REG_DIR = regression
-# -k: the Alloy and Choco outputs keep the abstract clafers that nothing needs, so that their
+# -k: the Alloy and Choco-solver outputs keep the abstract clafers that nothing needs, so that their
 # encoding is tested too; the default, which leaves them out, is test case UnusedAbstractsKept
 CLAFER = ../clafer -s -v -k --tooldir=..
 # the number of models compiled and validated at a time, e.g., make test JOBS=4
@@ -60,7 +60,7 @@ generateAlloyJSHTMLDot:
 		echo "[ERROR] Missing ../clafersg.jar."; false; \
 	fi
 
-	@# Compile the positive test suite to Alloy, Choco, the explicit form, HTML, and Graph,
+	@# Compile the positive test suite to Alloy, Choco-solver, the explicit form, HTML, and Graph,
 	@# and validate the outputs, $(JOBS) models at a time; fails, after all the models, if one
 	@# fails to compile or an output fails to validate (a counterexample is not a failure)
 	@bash compile-positive.sh $(SUITE_DIR) $(JOBS) $(CLAFER) -m=alloy -m=choco -m=clafer -m=html -m=graph --self-contained
@@ -95,7 +95,7 @@ newReg:
 	@echo "---------------------"
 	@$(FIND_ALS_COMMAND) | $(XARGS_CP_REGS)
 	@echo "---------------------"
-	@echo "| Choco regressions |"
+	@echo "| Choco-solver regressions |"
 	@echo "---------------------"
 	@$(FIND_JS_COMMAND) | $(XARGS_CP_REGS)
 	@echo "-------------------------------"
